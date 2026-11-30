@@ -1,7 +1,7 @@
 // Checking what a page reports about its player. No Electron imports so it can be unit tested.
 import type { MediaCommand, MediaInfo } from './types';
 
-export const MEDIA_COMMANDS: MediaCommand[] = ['playpause', 'previoustrack', 'nexttrack', 'seekbackward', 'seekforward', 'seekto', 'pip'];
+export const MEDIA_COMMANDS: MediaCommand[] = ['playpause', 'previoustrack', 'nexttrack', 'seekbackward', 'seekforward', 'seekto', 'volume', 'pip'];
 
 type PageMedia = Omit<MediaInfo, 'tabId' | 'host' | 'favicon'>;
 
@@ -24,5 +24,6 @@ export function parseMedia(input: unknown): PageMedia | null {
     canPrevious: raw.canPrevious === true,
     canNext: raw.canNext === true,
     canPip: raw.canPip === true,
+    volume: typeof raw.volume === 'number' && raw.volume >= 0 && raw.volume <= 1 ? raw.volume : null,
   };
 }

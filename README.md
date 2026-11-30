@@ -8,8 +8,8 @@ A small desktop web browser built on Electron and TypeScript. It has its own tab
 
 - **Ad blocker**: blocks ads, trackers and pop-up ad networks with Ghostery's engine; the shield button turns it off. Filter lists are downloaded from GitHub and jsDelivr and refreshed every few days.
 - **Tabs**: groups with colors and icons, drag to reorder, hover previews, a speaker icon on tabs that are playing sound, mute per tab, and a `+N` button that lists the tabs that do not fit.
-- **Media control center**: the music-note button in the toolbar (highlighted while a tab plays sound) lists each playing tab with its artwork, title and artist, and has play/pause, previous/next track, 10-second skips, a position slider and picture-in-picture. Clicking the song goes to its tab. Players inside iframes are not listed.
-- **Tab sleep**: a background tab idle for 10 minutes is emptied to free memory and reloads when selected. Tabs that play audio, are loading, or have dev tools open are left alone.
+- **Media control center**: the music-note button in the toolbar (highlighted while a tab plays sound) lists each playing tab with its artwork, title and artist, and has play/pause, previous/next track, 10-second skips, a position slider and picture-in-picture. Players without a picture, such as Spotify, get a mini player instead: a small window that stays on top, glossy and see-through in the browser's theme colours, with the cover as a record that turns while the song plays, play/pause, previous/next, the position and the volume of that player. Its lyrics button shows lyrics from [LRCLIB](https://lrclib.net), following the song when they are timed. They are closed at first, but looked up right away: while the mini player is open, the title and first artist of each song are sent to lrclib.net. The button is off for songs without lyrics. Incognito windows have no lyrics. For Spotify it also opens by itself when music is playing and the browser is minimized or covered, and closes when you come back. Clicking the song goes to its tab. Players inside iframes are not listed.
+- **Tab sleep**: a background tab idle for 10 minutes is emptied to free memory and reloads when selected. Tabs that play audio, are loading, are in the mini player, or have dev tools open are left alone.
 - **Favorites bar**: pages pinned with the star appear under the address bar. Manage them in Settings > Favorites.
 - **Address bar**: history and Google suggestions (suggestions are off in incognito).
 - **History**: search, delete single entries, or clear everything.
@@ -78,6 +78,7 @@ src/
   renderer/   Browser chrome UI (tab strip, toolbar, favorites bar, panels)
   shared/     Types and pure logic used by several parts, covered by test/
   profile-picker/   The window that asks for a profile at startup
+  mini-player/   The small always-on-top window for audio players, with lyrics
   home/ cert-error/ load-error/   Built-in pages served from the mybrowser:// scheme
 assets/       App icon
 scripts/      Build helpers

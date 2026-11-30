@@ -1390,7 +1390,7 @@ function mediaRow(tabId) {
         b.className = 'small-btn';
         b.title = title;
         b.append(icon(name));
-        b.addEventListener('click', () => command(action));
+        b.addEventListener('click', () => (typeof action === 'string' ? command(action) : action()));
         return b;
     };
     const box = (className, ...children) => {
@@ -1409,6 +1409,11 @@ function mediaRow(tabId) {
     const title = span('media-title', '');
     const artist = span('media-artist', '');
     const pip = button('pip', 'Picture in picture', 'pip');
+    // For players without a picture, such as Spotify.
+    const mini = button('pip', 'Mini player', () => {
+        closePop(mediaPanel);
+        api.openMiniPlayer(tabId);
+    });
     const play = button('play', 'Play', 'playpause');
     play.classList.add('media-play');
     const previous = button('previous', 'Previous', 'previoustrack');
@@ -1432,7 +1437,7 @@ function mediaRow(tabId) {
         closePop(mediaPanel);
         api.activateTab(tabId);
     });
-    const root = box('media-item', box('media-top', art, info, box('media-side', pip, play)), box('media-controls', previous, button('rewind', 'Back 10 seconds', 'seekbackward'), seek, button('fastforward', 'Forward 10 seconds', 'seekforward'), next));
+    const root = box('media-item', box('media-top', art, info, box('media-side', pip, mini, play)), box('media-controls', previous, button('rewind', 'Back 10 seconds', 'seekbackward'), seek, button('fastforward', 'Forward 10 seconds', 'seekforward'), next));
     const update = (media) => {
         if (art.dataset.src !== media.artwork)
             art.src = art.dataset.src = media.artwork;
@@ -1449,6 +1454,7 @@ function mediaRow(tabId) {
         previous.disabled = !media.canPrevious;
         next.disabled = !media.canNext;
         pip.hidden = !media.canPip;
+        mini.hidden = media.canPip;
         seek.disabled = !media.duration; // a live stream has no end to seek within
         seek.max = String(media.duration || 1);
         if (!dragging)

@@ -1,0 +1,101 @@
+:root {
+  color-scheme: light dark;
+  --fg: light-dark(#1d1d1f, #ffffff);
+  --dim: light-dark(#3c3d44, #dcdde2);
+  --line: light-dark(rgb(0 0 0 / 14%), rgb(255 255 255 / 16%));
+  /* With the theme colours mixed with white or black below, solid enough to read the text of every theme
+     over anything behind the window. */
+  --solid: 84%;
+}
+/* The same themes as the browser's (renderer/style.css): three gradient stops and an accent. */
+:root { --g1: light-dark(#e9e9ee, #2b2c31); --g2: light-dark(#dfe0e6, #1d1e22); --g3: light-dark(#ececf1, #27282d); --accent: light-dark(#0a66c2, #6cb2ff); }
+:root[data-theme="midnight"] { --g1: light-dark(#d8e1f8, #101f45); --g2: light-dark(#e3dcf5, #17143a); --g3: light-dark(#d5eaf6, #0c2d4a); --accent: light-dark(#2f4fc4, #93b0ff); }
+:root[data-theme="titanium"] { --g1: light-dark(#ebe7df, #4b4843); --g2: light-dark(#d8d5ce, #282725); --g3: light-dark(#f0ede6, #55514a); --accent: light-dark(#6b5f4a, #d9cdb4); }
+:root[data-theme="aurora"] { --g1: light-dark(#eadcfb, #3b1d5e); --g2: light-dark(#dae5fc, #142f58); --g3: light-dark(#d2f1ea, #0d4a4a); --accent: light-dark(#6a3fd0, #c3adff); }
+:root[data-theme="rose"] { --g1: light-dark(#f8dedd, #4d2b31); --g2: light-dark(#eedde8, #2c1d2a); --g3: light-dark(#f9e6d8, #5a3a32); --accent: light-dark(#a8475c, #f2b5bd); }
+:root[data-theme="champagne"] { --g1: light-dark(#f6e9cc, #4c3e24); --g2: light-dark(#ede2d0, #2a241a); --g3: light-dark(#fbf0da, #58462f); --accent: light-dark(#82601a, #e9cf93); }
+:root[data-theme="emerald"] { --g1: light-dark(#d4eee0, #103c2f); --g2: light-dark(#d5eaec, #0a272b); --g3: light-dark(#e4f1de, #1d4331); --accent: light-dark(#12684a, #8bd8b4); }
+/* Incognito stays dark, as its browser window does. */
+:root.incognito { color-scheme: dark; }
+@media (prefers-reduced-transparency: reduce) {
+  :root { --solid: 100%; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; overflow: hidden; }
+/* Not on the body: its background fills the whole window, square corners included, and it does not clip.
+   The window has no title bar: drag it by anything that is not a control. */
+.glass {
+  position: fixed;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+  -webkit-app-region: drag;
+  border: 1px solid light-dark(rgb(255 255 255 / 80%), rgb(255 255 255 / 22%));
+  border-radius: 18px;
+  /* The gloss: light falling on the top left, cut off along a soft edge. */
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 8%) 0, rgb(255 255 255 / 4%) 38%, transparent 39%),
+    linear-gradient(112deg, color-mix(in srgb, color-mix(in srgb, var(--g1) 60%, light-dark(white, black)) var(--solid), transparent), color-mix(in srgb, color-mix(in srgb, var(--g2) 60%, light-dark(white, black)) var(--solid), transparent) 52%, color-mix(in srgb, color-mix(in srgb, var(--g3) 60%, light-dark(white, black)) var(--solid), transparent));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 30%);
+  color: var(--fg);
+  font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.below .glass { inset: 0 0 auto; }
+/* Unfolds over the lyrics, which keep their size and place, so that their lines stay still. */
+#lyrics-panel { position: relative; flex: none; height: 0; overflow: hidden; opacity: 0; transition: height 280ms cubic-bezier(0.4, 0, 0.2, 1), opacity 280ms ease; }
+.open #lyrics-panel { height: 260px; opacity: 1; }
+.below #lyrics-panel { order: 1; }
+@media (prefers-reduced-motion: reduce) {
+  #lyrics-panel { transition: none; }
+}
+.player { flex: none; height: 110px; display: flex; align-items: center; gap: 12px; padding: 11px; }
+/* Not draggable, so that it scrolls. */
+#lyrics { position: absolute; inset: auto 0 0; height: 260px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--dim) transparent; padding: 16px; border-bottom: 1px solid var(--line); -webkit-app-region: no-drag; user-select: text; }
+.below #lyrics { inset: 0 0 auto; border-top: 1px solid var(--line); border-bottom: 0; }
+#lyrics:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 18px 18px 0 0; }
+#lyrics p { min-height: 1.4em; margin: 0 0 8px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#lyrics .timed { color: var(--dim); }
+#lyrics .now { color: var(--fg); font-weight: 700; }
+#lyrics .source { margin: 16px 0 0; font-size: 12px; color: var(--dim); }
+#lyrics-btn[aria-pressed="true"] { color: var(--accent); }
+
+/* A record with the cover as its label. It turns while the song plays; the shine on it stays still. */
+.disc { position: relative; flex: none; width: 88px; height: 88px; border-radius: 50%; box-shadow: 0 2px 8px rgb(0 0 0 / 45%); }
+.record { position: absolute; inset: 0; border-radius: 50%; background: repeating-radial-gradient(circle, #0d0d0f 0 1px, #2b2b30 1.5px 3px); animation: turn 5s linear infinite paused; }
+.playing .record { animation-play-state: running; }
+@keyframes turn { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) {
+  .record { animation: none; }
+}
+/* The plain label, under the cover or in place of a missing one, and the hole in the middle. */
+.record::before, #art { position: absolute; inset: 17px; width: 54px; height: 54px; border-radius: 50%; }
+.record::before { content: ""; background: linear-gradient(135deg, var(--accent) 50%, color-mix(in srgb, var(--accent) 70%, black) 50%); }
+#art { object-fit: cover; }
+.record::after { content: ""; position: absolute; inset: 40px; border: 1px solid rgb(0 0 0 / 50%); border-radius: 50%; background: #e8eaed; }
+.disc::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 25deg, transparent 0 4%, rgb(255 255 255 / 30%) 11%, transparent 18% 54%, rgb(255 255 255 / 22%) 61%, transparent 68%);
+}
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.top { display: flex; align-items: flex-start; gap: 8px; }
+.controls { display: flex; align-items: center; gap: 4px; }
+button, input { -webkit-app-region: no-drag; }
+button { flex: none; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+button:hover:enabled { background: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 16%)); }
+button:disabled { opacity: 0.35; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+#song { flex: 1; min-width: 0; height: auto; min-height: 38px; padding: 2px 6px; justify-items: start; text-align: left; }
+#title, #artist { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#title { font-size: 14px; font-weight: 600; }
+#artist { color: var(--dim); }
+#volume-box { flex: none; display: flex; align-items: center; gap: 4px; }
+#volume { width: 64px; margin: 0; accent-color: var(--accent); }
+#seek { flex: 1; min-width: 0; margin: 0 6px; accent-color: var(--accent); }

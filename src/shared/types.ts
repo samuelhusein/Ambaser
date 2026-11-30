@@ -61,9 +61,15 @@ export interface MediaInfo {
   canPrevious: boolean;
   canNext: boolean;
   canPip: boolean;
+  volume: number | null; // 0 to 1, 0 when muted; null when the page has no player to set it on
 }
 
-export type MediaCommand = 'playpause' | 'previoustrack' | 'nexttrack' | 'seekbackward' | 'seekforward' | 'seekto' | 'pip';
+export interface LyricLine {
+  time: number | null; // seconds into the song; null when the lyrics are not timed
+  text: string;
+}
+
+export type MediaCommand = 'playpause' | 'previoustrack' | 'nexttrack' | 'seekbackward' | 'seekforward' | 'seekto' | 'volume' | 'pip';
 
 export interface Appearance {
   mode: 'system' | 'light' | 'dark';
@@ -162,6 +168,7 @@ export interface BrowserApi {
   newIncognito(): void;
   toggleAdblock(): void;
   listMedia(): Promise<MediaInfo[]>;
+  openMiniPlayer(tabId: number): void;
   mediaCommand(tabId: number, command: MediaCommand, value?: number): void;
   focusPage(): void;
   appVersion(): Promise<string>;

@@ -36,6 +36,7 @@ const api = {
     focusPage: () => electron_1.ipcRenderer.send('page:focus'),
     toggleAdblock: () => electron_1.ipcRenderer.send('adblock:toggle'),
     listMedia: () => electron_1.ipcRenderer.invoke('media:list', ''),
+    openMiniPlayer: (tabId) => electron_1.ipcRenderer.send('media:mini', tabId),
     mediaCommand: (tabId, command, value) => electron_1.ipcRenderer.send('media:command', tabId, command, value ?? 0),
     appVersion: () => electron_1.ipcRenderer.invoke('app:version', ''),
     updateApp: (pin) => electron_1.ipcRenderer.invoke('app:update', pin),

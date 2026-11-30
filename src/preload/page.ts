@@ -18,14 +18,15 @@ if (ipcRenderer.sendSync('permission:notifications') === 'default') {
 }
 
 // The media control center drives the page's player from here. It notes the page's own media-session
-// handlers (they cannot be read back later) and the last element that played, which can be detached
+// handlers (they cannot be read back later) and the elements that played, which can be detached
 // (new Audio()). The main process calls it through executeJavaScript; it only calls the page's own player.
 // shortcut: top frame only, so a player inside an iframe is not seen; add nodeIntegrationInSubFrames if needed.
 contextBridge.executeInMainWorld({
   func: () => {
     const handlers = new Map<string, MediaSessionActionHandler>();
     let position: (MediaPositionState & { at: number }) | null = null;
-    let last: HTMLMediaElement | null = null;
+    let played: HTMLMediaElement[] = []; // newest first
+    let current: HTMLMediaElement | null = null;
     const session = navigator.mediaSession;
     if (session) {
       const setHandler = session.setActionHandler.bind(session);
@@ -40,13 +41,27 @@ contextBridge.executeInMainWorld({
         setPosition(state);
       };
     }
+    // The last element that played is not always the player: Spotify adds a moving picture without sound to
+    // some songs, and a site can start the next song's element early. So it is the newest one now playing
+    // that is not such a picture, or else the one that was.
+    const isPicture = (media: HTMLMediaElement): boolean => media.muted && !(media as HTMLMediaElement & { webkitAudioDecodedByteCount?: number }).webkitAudioDecodedByteCount;
+    const element = (): HTMLMediaElement | null => {
+      const players = played.filter((media) => !isPicture(media));
+      const active = players.find((media) => !media.paused && !media.ended);
+      if (active) current = active;
+      else if (!current || (isPicture(current) && players.length > 0)) current = players[0] ?? played[0] ?? null;
+      return current ?? document.querySelector('video, audio');
+    };
+    const note = (media: HTMLMediaElement): void => {
+      played = [media, ...played.filter((other) => other !== media)].slice(0, 5);
+      media.addEventListener('timeupdate', element); // keeps track while nothing asks
+    };
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
-      last = this;
+      note(this);
       return play.call(this);
     };
-    document.addEventListener('play', (event) => (last = event.target as HTMLMediaElement), true);
-    const element = (): HTMLMediaElement | null => last ?? document.querySelector('video, audio');
+    document.addEventListener('play', (event) => note(event.target as HTMLMediaElement), true);
 
     Object.defineProperty(window, Symbol.for('ambaser.media'), {
       value: (command: string, value: number) => {
@@ -75,7 +90,9 @@ contextBridge.executeInMainWorld({
             time: Math.min(Math.max(time, 0), duration),
             canPrevious: handlers.has('previoustrack'),
             canNext: handlers.has('nexttrack'),
-            canPip: media instanceof HTMLVideoElement && document.pictureInPictureEnabled,
+            // Spotify and others play audio through a video element, which has no picture to show.
+            canPip: media instanceof HTMLVideoElement && media.videoWidth > 0 && document.pictureInPictureEnabled,
+            volume: media ? (media.muted ? 0 : media.volume) : null,
           };
         }
         if (command === 'playpause') {
@@ -86,6 +103,9 @@ contextBridge.executeInMainWorld({
           if (!call(command, { seekOffset: 10 }) && media) media.currentTime += offset;
         } else if (command === 'seekto') {
           if (!call('seekto', { seekTime: value }) && media) media.currentTime = value;
+        } else if (command === 'volume' && media) {
+          media.volume = Math.min(1, Math.max(0, value));
+          if (value > 0) media.muted = false;
         } else if (command === 'pip' && media instanceof HTMLVideoElement) {
           void (document.pictureInPictureElement ? document.exitPictureInPicture() : media.requestPictureInPicture());
         }

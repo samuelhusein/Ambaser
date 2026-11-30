@@ -57,6 +57,7 @@ const util_1 = require("util");
 const adblock_1 = require("./adblock");
 const google_login_1 = require("./google-login");
 const profile_picker_1 = require("./profile-picker");
+const mini_player_1 = require("./mini-player");
 const profiles_1 = require("./profiles");
 const qrcode_generator_1 = __importDefault(require("qrcode-generator"));
 const downloads_1 = require("./downloads");
@@ -261,7 +262,7 @@ const SHORT_SLEEP_AFTER_MS = 60 * 1000; // while memory is short, a tab left for
 function sleepTab(w, tab, after = SLEEP_AFTER_MS) {
     const wc = tab.view.webContents;
     const idle = Date.now() - tab.lastActive > after;
-    const keep = tab === w.activeTab || tab.sleeping || tab.loading || !idle || wc.isCurrentlyAudible() || wc.isDevToolsOpened() || !/^https?:/.test(tab.url);
+    const keep = tab === w.activeTab || tab.sleeping || tab.loading || !idle || wc.isCurrentlyAudible() || wc.isDevToolsOpened() || (0, mini_player_1.inMiniPlayer)(wc) || !/^https?:/.test(tab.url);
     // Chat and mail stay awake, or new messages would stop showing up.
     if (keep || (0, permissions_1.allowsNotifications)(wc.session, tab.url) || unreadOf(tab) || hostOf(tab.url) === 'web.whatsapp.com')
         return false;
@@ -522,17 +523,14 @@ function createTab(w, url, groupId = null) {
             wc.send('swipe:end');
     });
     // Switching tabs also hides a page; only the tab still on screen means the browser itself went away.
-    wc.ipc.on('page:visibility', (_event, hidden) => (0, web_features_1.autoPictureInPicture)(wc, hidden === true && w.activeTab === tab));
-    wc.ipc.on('pip:back', () => {
-        if (!w.tabs.includes(tab))
-            return;
-        if (w.win.isMinimized())
-            w.win.restore();
-        w.win.show();
-        electron_1.app.focus({ steal: true });
-        activate(w, tab);
-        wc.focus(); // so Space and the other video keys go to the page right away
+    wc.ipc.on('page:visibility', (_event, hidden) => {
+        (0, web_features_1.autoPictureInPicture)(wc, hidden === true && w.activeTab === tab);
+        // Our own full-height panels hide the page's view too, but then the browser is still in sight. (A
+        // minimized window has no height, so layout() takes any panel for a full-height one.)
+        if (w.activeTab === tab)
+            void autoMiniPlayer(w, hidden === true && (w.win.isMinimized() || tab.view.getVisible()));
     });
+    wc.ipc.on('pip:back', () => showTab(w, tab));
     wc.on('found-in-page', (_event, result) => {
         if (w.activeTab === tab)
             w.chrome.webContents.send('find:result', result.activeMatchOrdinal, result.matches);
@@ -638,6 +636,38 @@ function createTab(w, url, groupId = null) {
         load(wc, url);
     else
         broadcast(w);
+}
+function openMini(w, tab, auto) {
+    const player = {
+        state: () => mediaOf(tab),
+        command: (command, value) => mediaCommand(tab, command, value),
+        showTab: () => showTab(w, tab),
+    };
+    (0, mini_player_1.openMiniPlayer)(w.win, tab.view.webContents, player, auto);
+}
+// While the browser is out of sight, playing Spotify gets the mini player, also from behind another tab.
+async function autoMiniPlayer(w, away) {
+    w.away = away;
+    if (!away)
+        return (0, mini_player_1.closeAutoMiniPlayer)(w.win);
+    for (const tab of w.tabs.filter((t) => t.media && !t.sleeping && hostOf(t.url) === 'open.spotify.com')) {
+        const media = await mediaOf(tab).catch(() => null);
+        if (!w.away || (0, mini_player_1.hasMiniPlayer)())
+            return; // back already, or one is open
+        if (media?.playing && w.tabs.includes(tab))
+            return openMini(w, tab, true);
+    }
+}
+// Brings the browser back to this tab, from picture-in-picture or the mini player.
+function showTab(w, tab) {
+    if (!w.tabs.includes(tab))
+        return;
+    if (w.win.isMinimized())
+        w.win.restore();
+    w.win.show();
+    electron_1.app.focus({ steal: true });
+    activate(w, tab);
+    tab.view.webContents.focus(); // so Space and the other video keys go to the page right away
 }
 // A popup has no address bar, so its title always starts with the site it is really on.
 function setUpPopup(popup) {
@@ -746,19 +776,25 @@ function findTab(w, id) {
 }
 // A QR code of the page on screen, made here so the address is not sent anywhere. The image is null
 // when the address is too long for one.
-// Every tab that played sound, as its page describes its player now. Pages that stopped answering are left out.
+// The tab's player as its page describes it now, or null if it has none or does not answer.
+async function mediaOf(tab) {
+    // The main frame directly: webContents.executeJavaScript waits for loading to finish, which a
+    // single-page app like Spotify can put off for long, and the panel only opens once all answered.
+    const ask = tab.view.webContents.mainFrame.executeJavaScript(`window[Symbol.for('ambaser.media')]?.('state', 0) ?? null`);
+    const raw = await Promise.race([ask, new Promise((resolve) => setTimeout(resolve, 1000, null))]).catch(() => null);
+    const media = (0, media_1.parseMedia)(raw);
+    return media && { ...media, tabId: tab.id, host: hostOf(tab.url), favicon: tab.favicon };
+}
+// Every tab that played sound. Pages that stopped answering are left out.
 async function listMedia(w) {
-    const found = await Promise.all(w.tabs
-        .filter((t) => t.media && !t.sleeping)
-        .map(async (tab) => {
-        // The main frame directly: webContents.executeJavaScript waits for loading to finish, which a
-        // single-page app like Spotify can put off for long, and the panel only opens once all answered.
-        const ask = tab.view.webContents.mainFrame.executeJavaScript(`window[Symbol.for('ambaser.media')]?.('state', 0) ?? null`);
-        const raw = await Promise.race([ask, new Promise((resolve) => setTimeout(resolve, 1000, null))]).catch(() => null);
-        const media = (0, media_1.parseMedia)(raw);
-        return media && { ...media, tabId: tab.id, host: hostOf(tab.url), favicon: tab.favicon };
-    }));
+    const found = await Promise.all(w.tabs.filter((t) => t.media && !t.sleeping).map(mediaOf));
     return found.filter((m) => m !== null);
+}
+function mediaCommand(tab, command, value) {
+    if (tab.sleeping || !media_1.MEDIA_COMMANDS.includes(command) || typeof value !== 'number' || !Number.isFinite(value))
+        return;
+    // The second argument counts as a user gesture, which play() and picture-in-picture require.
+    tab.view.webContents.mainFrame.executeJavaScript(`window[Symbol.for('ambaser.media')]?.(${JSON.stringify(command)}, ${value})`, true).catch((err) => console.error(`media: ${err.message}`));
 }
 function pageQr(w) {
     const url = w.activeTab ? (0, url_1.displayUrl)(w.activeTab.url) : '';
@@ -835,11 +871,14 @@ function registerIpc() {
     });
     onQuery('media:list', (w) => listMedia(w));
     onCommand('media:command', (w, id, command, value) => {
-        const tab = w.tabs.find((t) => t.id === id);
-        if (!tab || tab.sleeping || !media_1.MEDIA_COMMANDS.includes(command) || typeof value !== 'number' || !Number.isFinite(value))
-            return;
-        // The second argument counts as a user gesture, which play() and picture-in-picture require.
-        tab.view.webContents.mainFrame.executeJavaScript(`window[Symbol.for('ambaser.media')]?.(${JSON.stringify(command)}, ${value})`, true).catch((err) => console.error(`media: ${err.message}`));
+        const tab = findTab(w, id);
+        if (tab)
+            mediaCommand(tab, command, value);
+    });
+    onCommand('media:mini', (w, id) => {
+        const tab = findTab(w, id);
+        if (tab && !tab.sleeping)
+            openMini(w, tab, false);
     });
     onCommand('window:incognito', () => createWindow(true));
     onCommand('page:devtools', ({ activeTab }) => activeTab?.view.webContents.toggleDevTools());
@@ -1084,7 +1123,7 @@ function createWindow(incognito = false, saved = []) {
     const chrome = new electron_1.WebContentsView({ webPreferences: chromePreferences });
     // A partition without "persist:" lives in memory only.
     const partition = incognito ? `incognito-${++incognitoCount}` : WEB_PARTITION;
-    const w = { win, chrome, tabs: [], groups: [], activeTab: null, dropdownHeight: 0, incognito, partition, pageFullscreen: false, finding: false, closed: [] };
+    const w = { win, chrome, tabs: [], groups: [], activeTab: null, dropdownHeight: 0, incognito, partition, away: false, pageFullscreen: false, finding: false, closed: [] };
     (0, app_pages_1.registerPages)(partition);
     (0, permissions_1.guardPermissions)(partition);
     (0, web_features_1.watchDownloads)(partition, () => {
