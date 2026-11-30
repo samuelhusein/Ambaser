@@ -15,3 +15,4 @@ copyDir('renderer', ['index.html', 'style.css']);
 copyDir('home', ['index.html', 'home.css', 'home.js']);
 copyDir('load-error', ['index.html', 'load-error.css', 'load-error.js']);
 copyDir('cert-error', ['index.html', 'cert-error.css', 'cert-error.js']);
+copyDir('profile-picker', ['index.html', 'profile-picker.css', 'profile-picker.js']);

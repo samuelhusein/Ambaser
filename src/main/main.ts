@@ -18,7 +18,8 @@ import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { applyAdblock, loadAdblock, unwatchAdblock, watchAdblock } from './adblock';
 import { allowGoogleLogin } from './google-login';
-import { addProfile, currentProfile, listProfiles, openProfile, removeProfile, updateProfile, useProfile, watchProfiles, whyKeep } from './profiles';
+import { closePicker, focusPicker, pickProfile } from './profile-picker';
+import { addProfile, currentProfile, listProfiles, mustPickProfile, openProfile, relaunchArgs, removeProfile, updateProfile, useProfile, watchProfiles, whyKeep } from './profiles';
 import qrcode from 'qrcode-generator';
 import { downloadAction, downloadList, forgetDownloads, onDownloadsChange } from './downloads';
 import { allHistory, clearHistory, loadHistory, recordVisit, removeVisit, retitle, setFavicon } from './history';
@@ -55,7 +56,7 @@ useProfile(dataFolder);
 // Two copies on one data folder lock each other out of the cache and storage; the second one just shows the first.
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => {
-  if (!app.isReady()) return;
+  if (!app.isReady() || focusPicker()) return;
   const w = focusedWindow() ?? createWindow();
   if (w.win.isMinimized()) w.win.restore();
   w.win.show();
@@ -939,7 +940,7 @@ function registerIpc(): void {
       const { response } = await dialog.showMessageBox(w.win, { type: 'info', message: 'Update downloaded', detail: 'Restart now to use it? Your tabs are restored.', buttons: ['Later', 'Restart'], defaultId: 1, cancelId: 0 });
       if (response !== 1) return 'Updated. Restart to use it';
       saveSession(); // app.exit skips the quit and close events that would save the tabs
-      app.relaunch();
+      app.relaunch({ args: relaunchArgs() });
       app.exit(0);
       return 'Restarting…';
     } catch (err) {
@@ -1287,6 +1288,7 @@ function removeVpn(): void {
 
 app.whenReady().then(async () => {
   app.dock?.setIcon(ICON);
+  if (mustPickProfile()) await pickProfile(APP_NAME, ICON);
   loadHistory();
   loadStore();
   void checkVersion();
@@ -1307,6 +1309,7 @@ app.whenReady().then(async () => {
   // A page opened before Widevine is ready cannot play protected media. Offline, start without it.
   await components?.whenReady().catch((err: Error) => console.error(`widevine: ${err.message}`));
   reopenWindow();
+  closePicker();
   setInterval(() => {
     for (const w of windows) for (const tab of w.tabs) sleepTab(w, tab);
     saveSession(); // a crash, a kill or a Windows shutdown loses at most this minute of tabs

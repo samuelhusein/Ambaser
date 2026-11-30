@@ -56,6 +56,7 @@ const child_process_1 = require("child_process");
 const util_1 = require("util");
 const adblock_1 = require("./adblock");
 const google_login_1 = require("./google-login");
+const profile_picker_1 = require("./profile-picker");
 const profiles_1 = require("./profiles");
 const qrcode_generator_1 = __importDefault(require("qrcode-generator"));
 const downloads_1 = require("./downloads");
@@ -88,7 +89,7 @@ electron_1.app.setName(APP_NAME);
 if (!electron_1.app.requestSingleInstanceLock())
     electron_1.app.exit(0);
 electron_1.app.on('second-instance', () => {
-    if (!electron_1.app.isReady())
+    if (!electron_1.app.isReady() || (0, profile_picker_1.focusPicker)())
         return;
     const w = focusedWindow() ?? createWindow();
     if (w.win.isMinimized())
@@ -1024,7 +1025,7 @@ function registerIpc() {
             if (response !== 1)
                 return 'Updated. Restart to use it';
             saveSession(); // app.exit skips the quit and close events that would save the tabs
-            electron_1.app.relaunch();
+            electron_1.app.relaunch({ args: (0, profiles_1.relaunchArgs)() });
             electron_1.app.exit(0);
             return 'Restarting…';
         }
@@ -1378,6 +1379,8 @@ function removeVpn() {
 }
 electron_1.app.whenReady().then(async () => {
     electron_1.app.dock?.setIcon(ICON);
+    if ((0, profiles_1.mustPickProfile)())
+        await (0, profile_picker_1.pickProfile)(APP_NAME, ICON);
     (0, history_1.loadHistory)();
     (0, store_1.loadStore)();
     void checkVersion();
@@ -1402,6 +1405,7 @@ electron_1.app.whenReady().then(async () => {
     // A page opened before Widevine is ready cannot play protected media. Offline, start without it.
     await components?.whenReady().catch((err) => console.error(`widevine: ${err.message}`));
     reopenWindow();
+    (0, profile_picker_1.closePicker)();
     setInterval(() => {
         for (const w of windows)
             for (const tab of w.tabs)

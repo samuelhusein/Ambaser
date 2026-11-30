@@ -17,7 +17,7 @@ A small desktop web browser built on Electron and TypeScript. It has its own tab
 - **Settings**: proxy and DNS-over-HTTPS (Network), clear cache / cookies / history (Privacy).
 - **Incognito windows**: separate in-memory session, nothing saved.
 - **Menu**: the three-dot button holds incognito, profiles, history, developer tools and settings.
-- **Profiles**: Menu > Profiles adds, opens, renames, recolours or deletes a profile with its own logins, history, favorites and settings. With more than one, a coloured avatar at the top right and a line along the window show which one you are in. Each one runs as its own copy of the app, so it uses more memory; an extra profile quits when its last window closes, and must be closed before it can be deleted. The first profile cannot be deleted.
+- **Profiles**: Menu > Profiles adds, opens, renames, recolours or deletes a profile with its own logins, history, favorites and settings. With more than one, a coloured avatar at the top right and a line along the window show which one you are in, and Ambaser asks which one to use when it starts. Each one runs as its own copy of the app, so it uses more memory; an extra profile quits when its last window closes, and must be closed before it can be deleted. The first profile cannot be deleted.
 - **QR code**: the button at the right end of the address bar shows the current page's address as a QR code, to open it on a phone. It is made locally.
 - **Certificate warnings**: a bad certificate shows a warning page. "Proceed" is remembered for that host in the normal profile.
 - **Find in page, zoom, reopen closed tab, restore last session.**
@@ -77,6 +77,7 @@ src/
   preload/    The only bridge between the UI and the main process (fixed channels, typed)
   renderer/   Browser chrome UI (tab strip, toolbar, favorites bar, panels)
   shared/     Types and pure logic used by several parts, covered by test/
+  profile-picker/   The window that asks for a profile at startup
   home/ cert-error/ load-error/   Built-in pages served from the mybrowser:// scheme
 assets/       App icon
 scripts/      Build helpers

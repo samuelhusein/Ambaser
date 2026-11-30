@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.currentProfile = void 0;
+exports.relaunchArgs = exports.mustPickProfile = exports.currentProfile = void 0;
 exports.listProfiles = listProfiles;
 exports.useProfile = useProfile;
 exports.watchProfiles = watchProfiles;
@@ -53,6 +53,7 @@ const profiles_1 = require("../shared/profiles");
 const SWITCH = 'ambaser-profile';
 let root = ''; // the default profile's data folder; the list of profiles is kept there
 let id = ''; // the profile this copy of the app is running
+let asked = false; // started for one particular profile, so there is nothing to choose
 const listFile = () => path.join(root, 'profiles.json');
 const folderOf = (profile) => (profile ? path.join(root, 'Profiles', profile) : root);
 let cache = null;
@@ -74,11 +75,17 @@ exports.currentProfile = currentProfile;
 // Must run before anything reads the data folder, including the single instance lock.
 function useProfile(dataFolder) {
     root = dataFolder;
-    const asked = electron_1.app.commandLine.getSwitchValue(SWITCH);
-    id = listProfiles().some((p) => p.id === asked) ? asked : '';
+    asked = electron_1.app.commandLine.hasSwitch(SWITCH);
+    const wanted = electron_1.app.commandLine.getSwitchValue(SWITCH);
+    id = listProfiles().some((p) => p.id === wanted) ? wanted : '';
     fs.mkdirSync(folderOf(id), { recursive: true });
     electron_1.app.setPath('userData', folderOf(id));
 }
+const mustPickProfile = () => !asked && listProfiles().length > 1;
+exports.mustPickProfile = mustPickProfile;
+// Restarts into the profile in use, without asking again.
+const relaunchArgs = () => [...process.argv.slice(1).filter((arg) => !arg.startsWith(`--${SWITCH}`)), `--${SWITCH}=${id}`];
+exports.relaunchArgs = relaunchArgs;
 // Every copy of the app shares the list, so each one watches it for changes made by the others.
 function watchProfiles(changed) {
     fs.watchFile(listFile(), { interval: 1000 }, () => {
@@ -97,11 +104,13 @@ function save(profiles) {
     }
 }
 // A profile that is already open keeps its single instance lock, so this only brings it to the front.
-function openProfile(target) {
+// The switch is passed even for the default profile (empty), so the new copy does not ask which to use.
+function openProfile(target, opened = () => { }) {
     if (target === id || !listProfiles().some((p) => p.id === target))
         return;
-    const args = [...(electron_1.app.isPackaged ? [] : [electron_1.app.getAppPath()]), `--user-data-dir=${root}`, ...(target ? [`--${SWITCH}=${target}`] : [])];
+    const args = [...(electron_1.app.isPackaged ? [] : [electron_1.app.getAppPath()]), `--user-data-dir=${root}`, `--${SWITCH}=${target}`];
     const child = (0, child_process_1.spawn)(process.execPath, args, { detached: true, stdio: 'ignore' });
+    child.once('spawn', opened);
     child.on('error', (err) => console.error(`open profile: ${err.message}`));
     child.unref();
 }

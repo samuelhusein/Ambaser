@@ -11,6 +11,7 @@ import type { Profile } from '../shared/types';
 const SWITCH = 'ambaser-profile';
 let root = ''; // the default profile's data folder; the list of profiles is kept there
 let id = ''; // the profile this copy of the app is running
+let asked = false; // started for one particular profile, so there is nothing to choose
 
 const listFile = (): string => path.join(root, 'profiles.json');
 const folderOf = (profile: string): string => (profile ? path.join(root, 'Profiles', profile) : root);
@@ -32,11 +33,17 @@ export const currentProfile = (): Profile => listProfiles().find((p) => p.id ===
 // Must run before anything reads the data folder, including the single instance lock.
 export function useProfile(dataFolder: string): void {
   root = dataFolder;
-  const asked = app.commandLine.getSwitchValue(SWITCH);
-  id = listProfiles().some((p) => p.id === asked) ? asked : '';
+  asked = app.commandLine.hasSwitch(SWITCH);
+  const wanted = app.commandLine.getSwitchValue(SWITCH);
+  id = listProfiles().some((p) => p.id === wanted) ? wanted : '';
   fs.mkdirSync(folderOf(id), { recursive: true });
   app.setPath('userData', folderOf(id));
 }
+
+export const mustPickProfile = (): boolean => !asked && listProfiles().length > 1;
+
+// Restarts into the profile in use, without asking again.
+export const relaunchArgs = (): string[] => [...process.argv.slice(1).filter((arg) => !arg.startsWith(`--${SWITCH}`)), `--${SWITCH}=${id}`];
 
 // Every copy of the app shares the list, so each one watches it for changes made by the others.
 export function watchProfiles(changed: () => void): void {
@@ -57,10 +64,12 @@ function save(profiles: Profile[]): string {
 }
 
 // A profile that is already open keeps its single instance lock, so this only brings it to the front.
-export function openProfile(target: string): void {
+// The switch is passed even for the default profile (empty), so the new copy does not ask which to use.
+export function openProfile(target: string, opened: () => void = () => {}): void {
   if (target === id || !listProfiles().some((p) => p.id === target)) return;
-  const args = [...(app.isPackaged ? [] : [app.getAppPath()]), `--user-data-dir=${root}`, ...(target ? [`--${SWITCH}=${target}`] : [])];
+  const args = [...(app.isPackaged ? [] : [app.getAppPath()]), `--user-data-dir=${root}`, `--${SWITCH}=${target}`];
   const child = spawn(process.execPath, args, { detached: true, stdio: 'ignore' });
+  child.once('spawn', opened);
   child.on('error', (err) => console.error(`open profile: ${err.message}`));
   child.unref();
 }
