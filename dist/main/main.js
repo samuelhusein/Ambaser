@@ -69,6 +69,8 @@ const APP_NAME = 'Ambaser';
 const ICON = path.join(__dirname, '../../assets/icon.png');
 const PAGE_PRELOAD = path.join(__dirname, '../preload/page.js');
 (0, app_pages_1.registerScheme)();
+// DRM (Spotify, Netflix): the castLabs build of Electron fetches Widevine on first start; plain Electron has no `components`.
+const { components } = require('electron');
 // Lower memory use: cap the JS heap and the disk cache, and skip the spare renderer process.
 electron_1.app.commandLine.appendSwitch('js-flags', '--max-old-space-size=1024');
 electron_1.app.commandLine.appendSwitch('disk-cache-size', String(100 * 1024 * 1024));
@@ -1397,6 +1399,8 @@ electron_1.app.whenReady().then(async () => {
     buildMenu();
     (0, profiles_1.watchProfiles)(showProfiles);
     void (0, adblock_1.loadAdblock)(WEB_PARTITION); // not awaited: the first start downloads the filter lists
+    // A page opened before Widevine is ready cannot play protected media. Offline, start without it.
+    await components?.whenReady().catch((err) => console.error(`widevine: ${err.message}`));
     reopenWindow();
     setInterval(() => {
         for (const w of windows)
