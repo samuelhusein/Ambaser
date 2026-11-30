@@ -46,8 +46,8 @@ const WIDTH = 440;
 const HEIGHT = 112;
 const LYRICS_HEIGHT = 260; // also in mini-player.css
 // Resizing a transparent window shows its old picture in the wrong place for a moment. So the window always
-// has room for the lyrics, and the part not in use is cut off: it is not drawn, and clicks go through it.
-// shortcut: macOS cannot cut windows, so there it is resized; not yet checked on a Mac for that flicker.
+// has room for the lyrics, and clicks go through the part not in use. Windows cuts that part off; macOS cannot,
+// so there the whole window ignores the mouse while the pointer is not on the controls.
 const CUT = process.platform !== 'darwin';
 const MARGIN = 24;
 let current = null;
@@ -80,18 +80,22 @@ function openMiniPlayer(parent, page, player, auto) {
     const { x, y, width, height } = electron_1.screen.getDisplayMatching(parent.getBounds()).workArea;
     const win = new electron_1.BrowserWindow({
         width: WIDTH,
-        height: HEIGHT + (CUT ? LYRICS_HEIGHT : 0),
+        height: HEIGHT + LYRICS_HEIGHT,
         x: x + width - WIDTH - MARGIN,
-        y: y + height - HEIGHT - MARGIN - (CUT ? LYRICS_HEIGHT : 0),
+        y: y + height - HEIGHT - MARGIN - LYRICS_HEIGHT,
         frame: false,
         // The page draws the glass. Windows' own (acrylic) turns solid when its window is not focused, as this one rarely is.
         transparent: true,
+        hasShadow: false, // macOS would keep the shadow of lyrics that have closed
+        enableLargerThanScreen: true, // lets the empty room reach past the top of the screen on macOS
         resizable: false,
         minimizable: false,
         maximizable: false,
         fullscreenable: false,
         skipTaskbar: true,
         alwaysOnTop: true,
+        // Only a panel can float over another app's full screen on macOS.
+        ...(process.platform === 'darwin' ? { type: 'panel' } : {}),
         show: false,
         webPreferences: {
             nodeIntegration: false,
@@ -102,6 +106,9 @@ function openMiniPlayer(parent, page, player, auto) {
         },
     });
     current = { win, page, parent, auto };
+    // Also on every Space, full screen ones too. Without skipping the process transform the Dock icon would blink.
+    if (process.platform === 'darwin')
+        win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     const wc = win.webContents;
     wc.setIgnoreMenuShortcuts(true); // Ctrl+W and the like would act on a browser window behind it
     wc.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -123,27 +130,44 @@ function openMiniPlayer(parent, page, player, auto) {
     // themselves stay where they are.
     let room = false;
     let above = true;
+    let ignoring = false;
+    const clickThrough = () => {
+        if (win.isDestroyed())
+            return;
+        const at = win.getBounds();
+        const point = electron_1.screen.getCursorScreenPoint();
+        const top = at.y + (above ? LYRICS_HEIGHT : 0);
+        const ignore = !room && !(point.x >= at.x && point.x < at.x + WIDTH && point.y >= top && point.y < top + HEIGHT);
+        if (ignore !== ignoring)
+            win.setIgnoreMouseEvents((ignoring = ignore));
+    };
     const arrange = (open) => {
         const at = win.getBounds();
-        const top = at.y + (above && (CUT || room) ? LYRICS_HEIGHT : 0); // of the controls
+        const top = at.y + (above ? LYRICS_HEIGHT : 0); // of the controls
         // A few pixels early: Windows does not let the top of a window be dragged off the screen.
         if (!room)
             above = top - LYRICS_HEIGHT >= electron_1.screen.getDisplayMatching({ x: at.x, y: top, width: WIDTH, height: HEIGHT }).workArea.y + 8;
         room = open;
-        const full = CUT || room;
-        const y = full && above ? top - LYRICS_HEIGHT : top;
-        const height = full ? HEIGHT + LYRICS_HEIGHT : HEIGHT;
-        if (y !== at.y || height !== at.height)
-            win.setBounds({ x: at.x, y, width: WIDTH, height });
+        const y = above ? top - LYRICS_HEIGHT : top;
+        if (y !== at.y)
+            win.setBounds({ x: at.x, y, width: WIDTH, height: HEIGHT + LYRICS_HEIGHT });
         if (CUT)
-            win.setShape([{ x: 0, y: room || !above ? 0 : LYRICS_HEIGHT, width: WIDTH, height: room ? height : HEIGHT }]);
+            win.setShape([{ x: 0, y: room || !above ? 0 : LYRICS_HEIGHT, width: WIDTH, height: room ? HEIGHT + LYRICS_HEIGHT : HEIGHT }]);
+        else
+            clickThrough();
         wc.send('mini:side', above);
     };
     wc.ipc.handle('mini:room', (_event, open) => arrange(open === true));
+    // On macOS 'moved' also comes during a drag, so this waits until the window rests.
+    let rest;
     win.on('moved', () => {
-        if (!room)
-            arrange(false);
+        clearTimeout(rest);
+        rest = setTimeout(() => {
+            if (!room && !win.isDestroyed())
+                arrange(false);
+        }, 200);
     });
+    const pointer = CUT ? undefined : setInterval(clickThrough, 50);
     if (CUT)
         win.setShape([{ x: 0, y: LYRICS_HEIGHT, width: WIDTH, height: HEIGHT }]);
     wc.once('did-finish-load', () => arrange(false));
@@ -153,6 +177,8 @@ function openMiniPlayer(parent, page, player, auto) {
     page.once('destroyed', close);
     win.on('closed', () => {
         clearInterval(timer);
+        clearInterval(pointer);
+        clearTimeout(rest);
         page.off('destroyed', close);
         if (current?.win === win)
             current = null;
