@@ -14,6 +14,7 @@ const LYRICS_HEIGHT = 260; // also in mini-player.css
 // so there the whole window ignores the mouse while the pointer is not on the controls.
 const CUT = process.platform !== 'darwin';
 const MARGIN = 24;
+const ISLAND_WIDTH = 300; // closed; also in mini-player.css
 
 interface Player {
   state(): Promise<MediaInfo | null>;
@@ -21,12 +22,15 @@ interface Player {
   showTab(): void;
 }
 
-let current: { win: BrowserWindow; page: WebContents; parent: BrowserWindow; auto: boolean } | null = null;
+let current: { win: BrowserWindow; page: WebContents; parent: BrowserWindow; auto: boolean; reopen: () => void } | null = null;
 
 // Its tab must not go to sleep, or a paused song could not be resumed from here.
 export const inMiniPlayer = (page: WebContents): boolean => current?.page === page;
 
 export const hasMiniPlayer = (): boolean => current !== null;
+
+// After its style changed in the media control center.
+export const reopenMiniPlayer = (): void => current?.reopen();
 
 // Closes the one that opened by itself while this browser window was out of sight; one the user opened stays.
 export function closeAutoMiniPlayer(parent: BrowserWindow): void {
@@ -48,12 +52,21 @@ async function fetchLyrics(ses: Session, media: MediaInfo | null): Promise<Lyric
 // With `auto` it opened by itself, so it does not take the keyboard from the app in use.
 export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player: Player, auto: boolean): void {
   current?.win.destroy();
-  const { x, y, width, height } = screen.getDisplayMatching(parent.getBounds()).workArea;
+  const display = screen.getDisplayMatching(parent.getBounds());
+  const { x, y, width, height } = display.workArea;
+  // The island hangs from the top of the screen, as tall as the menu bar. Electron does not tell where a notch
+  // is: only the built-in screens that have one have a menu bar this tall.
+  const island = process.platform === 'darwin' && store.miniIsland();
+  const menuBar = y - display.bounds.y;
+  const notch = display.internal && menuBar >= 32;
+  const bar = Math.max(menuBar, 32);
+  const fullHeight = (island ? bar : 0) + HEIGHT + LYRICS_HEIGHT;
   const win = new BrowserWindow({
     width: WIDTH,
-    height: HEIGHT + LYRICS_HEIGHT,
-    x: x + width - WIDTH - MARGIN,
-    y: y + height - HEIGHT - MARGIN - LYRICS_HEIGHT,
+    height: fullHeight,
+    x: island ? Math.round(display.bounds.x + (display.bounds.width - WIDTH) / 2) : x + width - WIDTH - MARGIN,
+    y: island ? display.bounds.y : y + height - HEIGHT - MARGIN - LYRICS_HEIGHT,
+    movable: !island,
     frame: false,
     // The page draws the glass. Windows' own (acrylic) turns solid when its window is not focused, as this one rarely is.
     transparent: true,
@@ -76,9 +89,13 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
       session: page.session, // the artwork loads through the tab's own proxy, and incognito leaves nothing behind
     },
   });
-  current = { win, page, parent, auto };
+  current = { win, page, parent, auto, reopen: () => openMiniPlayer(parent, page, player, auto) };
   // Also on every Space, full screen ones too. Without skipping the process transform the Dock icon would blink.
   if (process.platform === 'darwin') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  if (island) {
+    win.setAlwaysOnTop(true, 'status'); // above the menu bar
+    win.setPosition(Math.round(display.bounds.x + (display.bounds.width - WIDTH) / 2), display.bounds.y); // not pushed below it
+  }
   const wc = win.webContents;
   wc.setIgnoreMenuShortcuts(true); // Ctrl+W and the like would act on a browser window behind it
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -109,7 +126,28 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
     const ignore = !room && !(point.x >= at.x && point.x < at.x + WIDTH && point.y >= top && point.y < top + HEIGHT);
     if (ignore !== ignoring) win.setIgnoreMouseEvents((ignoring = ignore));
   };
+  // The island opens while the pointer is on it, and closes a moment after it has left.
+  let expanded = false;
+  let left = 0; // when the pointer left the open island
+  const hover = (): void => {
+    if (win.isDestroyed()) return;
+    const at = win.getBounds();
+    const point = screen.getCursorScreenPoint();
+    const wide = expanded ? WIDTH : ISLAND_WIDTH;
+    const tall = bar + (expanded ? HEIGHT + (room ? LYRICS_HEIGHT : 0) : 0);
+    const inside = Math.abs(point.x - (at.x + WIDTH / 2)) <= wide / 2 && point.y >= at.y && point.y < at.y + tall;
+    if (inside === ignoring) win.setIgnoreMouseEvents((ignoring = !inside));
+    if (inside) left = 0;
+    else left ||= Date.now();
+    const next = inside || (expanded && Date.now() - left < 400);
+    if (next !== expanded) wc.send('mini:expand', (expanded = next));
+  };
   const arrange = (open: boolean): void => {
+    if (island) {
+      room = open;
+      wc.send('mini:side', false); // the lyrics are always below
+      return hover();
+    }
     const at = win.getBounds();
     const top = at.y + (above ? LYRICS_HEIGHT : 0); // of the controls
     // A few pixels early: Windows does not let the top of a window be dragged off the screen.
@@ -125,15 +163,25 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
   // On macOS 'moved' also comes during a drag, so this waits until the window rests.
   let rest: NodeJS.Timeout | undefined;
   win.on('moved', () => {
+    if (island) return;
     clearTimeout(rest);
     rest = setTimeout(() => {
       if (!room && !win.isDestroyed()) arrange(false);
     }, 200);
   });
-  const pointer = CUT ? undefined : setInterval(clickThrough, 50);
+  const pointer = CUT ? undefined : setInterval(island ? hover : clickThrough, 50);
+  if (island) win.setIgnoreMouseEvents((ignoring = true));
   if (CUT) win.setShape([{ x: 0, y: LYRICS_HEIGHT, width: WIDTH, height: HEIGHT }]);
-  wc.once('did-finish-load', () => arrange(false));
-  wc.once('did-finish-load', () => void refresh().then(() => !win.isDestroyed() && (auto ? win.showInactive() : win.show())));
+  wc.once('did-finish-load', () => {
+    expanded = false; // what was sent while loading is lost, so a pointer already on the island opens it now
+    arrange(false);
+  });
+  wc.once('did-finish-load', () => void refresh().then(() => {
+    if (win.isDestroyed()) return;
+    if (auto) win.showInactive();
+    else win.show();
+    if (island) wc.send('mini:enter'); // it drops in once there is a window to see it in
+  }));
   const timer = setInterval(() => void refresh(), 1000);
 
   const close = (): void => win.destroy();
@@ -145,7 +193,9 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
     page.off('destroyed', close);
     if (current?.win === win) current = null;
   });
-  win.loadFile(path.join(__dirname, '../mini-player/index.html'), { query: lyricsAllowed ? { lyrics: '1' } : {} }).catch((err: Error) => {
+  const query: Record<string, string> = lyricsAllowed ? { lyrics: '1' } : {};
+  if (island) Object.assign(query, { island: String(bar), notch: notch ? '1' : '' });
+  win.loadFile(path.join(__dirname, '../mini-player/index.html'), { query }).catch((err: Error) => {
     if (win.isDestroyed()) return; // closed while loading
     console.error(`mini player: ${err.message}`);
     win.destroy();

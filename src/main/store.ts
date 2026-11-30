@@ -33,12 +33,13 @@ interface StoreData {
   lyrics: boolean; // songs may be looked up on lrclib.net; off until the user turns it on
   permissions: Record<string, boolean>; // "origin kind" -> allowed
   certificates: Record<string, string>; // host -> fingerprint of the bad certificate the user accepted
+  miniIsland: boolean; // macOS: the mini player is an island at the top of the screen
   av1Efficient: boolean | null; // this machine decodes AV1 video in hardware; null until checked
 }
 
 const barCount = (): number => data.pinned.filter((s) => s.bar).length;
 
-let data: StoreData = { pinned: [], lastSession: [], lastGroups: [], network: DEFAULT_NETWORK, appearance: parseAppearance(null), adblock: true, lyrics: false, permissions: {}, certificates: {}, av1Efficient: null };
+let data: StoreData = { pinned: [], lastSession: [], lastGroups: [], network: DEFAULT_NETWORK, appearance: parseAppearance(null), adblock: true, lyrics: false, miniIsland: false, permissions: {}, certificates: {}, av1Efficient: null };
 const file = (): string => path.join(app.getPath('userData'), 'browser-data.json');
 
 const sites = (list: unknown): SiteEntry[] =>
@@ -54,7 +55,7 @@ export function loadStore(): void {
   try {
     const parsed = JSON.parse(fs.readFileSync(file(), 'utf8'));
     const network = parseNetwork(parsed?.network);
-    data = { pinned: sites(parsed?.pinned), lastSession: sites(parsed?.lastSession), lastGroups: Array.isArray(parsed?.lastGroups) ? parsed.lastGroups : [], network: typeof network === 'string' ? DEFAULT_NETWORK : network, permissions: answers(parsed?.permissions), certificates: strings(parsed?.certificates), appearance: parseAppearance(parsed?.appearance), adblock: parsed?.adblock !== false, lyrics: parsed?.lyrics === true, av1Efficient: typeof parsed?.av1Efficient === 'boolean' ? parsed.av1Efficient : null };
+    data = { pinned: sites(parsed?.pinned), lastSession: sites(parsed?.lastSession), lastGroups: Array.isArray(parsed?.lastGroups) ? parsed.lastGroups : [], network: typeof network === 'string' ? DEFAULT_NETWORK : network, permissions: answers(parsed?.permissions), certificates: strings(parsed?.certificates), appearance: parseAppearance(parsed?.appearance), adblock: parsed?.adblock !== false, lyrics: parsed?.lyrics === true, miniIsland: parsed?.miniIsland === true, av1Efficient: typeof parsed?.av1Efficient === 'boolean' ? parsed.av1Efficient : null };
     // Favorites saved before the bar had a limit: the first ones are shown.
     let shown = data.pinned.filter((s) => s.bar === true).length;
     for (const site of data.pinned) if (typeof site.bar !== 'boolean') site.bar = shown < BAR_LIMIT && ++shown > 0;
@@ -112,6 +113,11 @@ export const store = {
   lyrics: (): boolean => data.lyrics,
   setLyrics(on: boolean): void {
     data.lyrics = on;
+    save();
+  },
+  miniIsland: (): boolean => data.miniIsland,
+  setMiniIsland(on: boolean): void {
+    data.miniIsland = on;
     save();
   },
   appearance: (): Appearance => data.appearance,

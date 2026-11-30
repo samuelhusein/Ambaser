@@ -17,9 +17,17 @@ play.addEventListener('click', () => miniPlayer.command('playpause'));
 get('previous').addEventListener('click', () => miniPlayer.command('previoustrack'));
 get('next').addEventListener('click', () => miniPlayer.command('nexttrack'));
 get('song').addEventListener('click', () => miniPlayer.showTab());
-get('close').addEventListener('click', () => window.close());
+// The island slides back up before it goes.
+function close() {
+  const classes = document.documentElement.classList;
+  if (!classes.contains('island') || matchMedia('(prefers-reduced-motion: reduce)').matches) return window.close();
+  classes.remove('ready', 'expanded');
+  classes.add('leaving');
+  setTimeout(() => window.close(), 260); // the length of the way out in mini-player.css
+}
+get('close').addEventListener('click', close);
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') window.close();
+  if (event.key === 'Escape') close();
 });
 art.addEventListener('error', () => (art.hidden = true));
 
@@ -153,6 +161,56 @@ lyricsButton.addEventListener('click', () => {
   showState(state, lyricsButton.title);
 });
 
+// The island: a bar at the top of the screen that opens into the player under the pointer.
+const query = new URLSearchParams(location.search);
+const barArt = get('bar-art');
+barArt.addEventListener('error', () => (barArt.hidden = true));
+if (query.has('island')) {
+  page.add('island', 'below');
+  page.toggle('notch', !!query.get('notch'));
+  document.documentElement.style.setProperty('--bar', `${query.get('island')}px`);
+  // Two frames, so that the place it starts from has been drawn.
+  miniPlayer.onEnter(() => requestAnimationFrame(() => requestAnimationFrame(() => page.add('ready'))));
+  miniPlayer.onExpand((expanded) => page.toggle('expanded', expanded));
+}
+
+// The island takes the cover's colour: the cover itself, blurred, as a glow, and one colour of it for the
+// equalizer. Reading the colour needs the picture's server to allow it; without that the theme's stays.
+const glow = get('glow');
+glow.addEventListener('error', () => (glow.hidden = true));
+function tint(artwork) {
+  const root = document.documentElement;
+  if (!root.classList.contains('island')) return;
+  glow.hidden = !artwork;
+  if (artwork) glow.src = artwork;
+  else glow.removeAttribute('src');
+  root.style.removeProperty('--accent'); // back to the theme's;
+  if (!artwork) return;
+  const picture = new Image();
+  picture.crossOrigin = 'anonymous';
+  picture.addEventListener('load', () => {
+    if (art.dataset.src !== artwork) return; // the next song's by now
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 16;
+    const context = canvas.getContext('2d');
+    context.drawImage(picture, 0, 0, 16, 16);
+    const { data } = context.getImageData(0, 0, 16, 16);
+    // The more colourful a pixel, the more it counts, so that a black or white border does not wash it out.
+    const sum = [0, 0, 0];
+    let total = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const rgb = [data[i], data[i + 1], data[i + 2]];
+      const weight = (Math.max(...rgb) - Math.min(...rgb)) ** 2 + 1;
+      rgb.forEach((value, channel) => (sum[channel] += value * weight));
+      total += weight;
+    }
+    const mean = sum.map((value) => value / total);
+    const lift = 235 / Math.max(...mean, 1); // bright enough to see on black
+    root.style.setProperty('--accent', `rgb(${mean.map((value) => Math.round(value * lift)).join(' ')})`);
+  });
+  picture.src = artwork;
+}
+
 // null: the page has no player now, for example between two pages.
 miniPlayer.onUpdate((media, theme, lyricsOn) => {
   document.documentElement.dataset.theme = theme;
@@ -166,7 +224,12 @@ miniPlayer.onUpdate((media, theme, lyricsOn) => {
     art.hidden = !artwork;
     if (artwork) art.src = artwork;
     else art.removeAttribute('src');
+    barArt.hidden = !artwork;
+    if (artwork) barArt.src = artwork;
+    else barArt.removeAttribute('src');
+    tint(artwork);
   }
+  get('bar-title').textContent = media ? media.title || media.host : 'Nothing is playing';
   get('title').textContent = media ? media.title || media.host : 'Nothing is playing';
   get('artist').textContent = media?.artist ?? '';
   get('play-icon').setAttribute('d', media?.playing ? 'M8 5v14M16 5v14' : 'M8 5l11 7l-11 7z');

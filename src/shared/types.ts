@@ -30,6 +30,7 @@ export interface BrowserState {
   appearance: Appearance;
   adblock: boolean;
   lyrics: boolean;
+  miniIsland: boolean; // macOS: the mini player sits at the top middle of the screen
   media: boolean; // a tab in this window has played sound since it loaded
   update: UpdateInfo | null; // a newer version exists on GitHub
   profile: Profile | null; // the one in use; null while there is only one
@@ -169,6 +170,7 @@ export interface BrowserApi {
   newIncognito(): void;
   toggleAdblock(): void;
   setLyrics(on: boolean): void;
+  setMiniIsland(on: boolean): void;
   listMedia(): Promise<MediaInfo[]>;
   openMiniPlayer(tabId: number): void;
   mediaCommand(tabId: number, command: MediaCommand, value?: number): void;

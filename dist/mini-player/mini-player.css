@@ -99,3 +99,51 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 #volume-box { flex: none; display: flex; align-items: center; gap: 4px; }
 #volume { width: 64px; margin: 0; accent-color: var(--accent); }
 #seek { flex: 1; min-width: 0; margin: 0 6px; accent-color: var(--accent); }
+
+/* ---- The island: black like the notch, hanging from the top of the screen. ---- */
+#bar, #glow { display: none; }
+:root.island { color-scheme: dark; }
+.island .glass { inset: 0 0 auto; width: 300px; margin: 0 auto; border: 0; border-radius: 0 0 14px 14px; background: #000; box-shadow: none; -webkit-app-region: no-drag; }
+.island.expanded .glass { width: 440px; border-radius: 0 0 26px 26px; }
+.island #bar { flex: none; display: flex; align-items: center; gap: 10px; height: var(--bar); padding: 0 14px; }
+#bar-art { flex: none; width: 22px; height: 22px; border-radius: 6px; object-fit: cover; }
+#bar-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: center; font-size: 12px; }
+/* Only behind the open player: the top stays as black as the notch, and the lyrics stay easy to read. */
+.island #glow { display: block; position: absolute; top: 0; left: 50%; translate: -50%; width: 440px; height: calc(var(--bar) + 110px); object-fit: cover; filter: blur(32px) saturate(1.8) brightness(0.7); opacity: 0; pointer-events: none; mask-image: linear-gradient(transparent var(--bar), black 70%, transparent); transition: opacity 300ms; }
+.island.expanded #glow { opacity: 0.85; }
+.island #bar, .island .player { position: relative; }
+/* The notch hides the middle. */
+.notch #bar-title, .expanded #bar-title { visibility: hidden; }
+.bars { flex: none; display: flex; align-items: flex-end; gap: 2px; height: 14px; margin-left: auto; }
+.bars i { width: 3px; height: 100%; border-radius: 2px; background: var(--accent); scale: 1 0.25; transform-origin: bottom; }
+.playing .bars i { animation: bounce 900ms ease-in-out infinite alternate; }
+.bars i:nth-child(2) { animation-delay: -600ms; }
+.bars i:nth-child(3) { animation-delay: -300ms; }
+.bars i:nth-child(4) { animation-delay: -750ms; }
+@keyframes bounce { to { scale: 1 1; } }
+/* Closed, only the bar shows. The player keeps its width, so that it does not squeeze while closing. */
+.island .player { align-self: center; width: 440px; height: 0; padding-block: 0; overflow: hidden; opacity: 0; visibility: hidden; }
+.island.expanded .player { height: 110px; padding-block: 11px; opacity: 1; visibility: visible; }
+.island:not(.expanded) #lyrics-panel { height: 0; opacity: 0; }
+/* The lyrics keep their width while the island changes its own, so that their lines do not wrap again. */
+.island #lyrics { right: auto; left: 50%; width: 438px; translate: -50%; border-top: 1px solid var(--line); }
+/* Motion. It starts above the screen and slides down without overshoot, which would show a gap at the top; before that nothing moves, so that setting the island up
+   is not seen. Width does not overshoot: the window is no wider than the open island. */
+.island:not(.ready) .glass { translate: 0 -100%; }
+.island.leaving .glass { translate: 0 -100%; transition: translate 240ms cubic-bezier(0.5, 0, 0.75, 0), width 240ms; width: 160px; }
+.island:not(.ready, .leaving) .glass { width: 160px; }
+.island.ready .glass { transition: translate 420ms cubic-bezier(0.32, 0.72, 0, 1), width 380ms cubic-bezier(0.32, 0.72, 0, 1), border-radius 380ms; }
+.island.ready .player { transition: height 300ms cubic-bezier(0.32, 0.72, 0, 1), padding 300ms, opacity 160ms, visibility 300ms; }
+.island.ready.expanded .player { transition: height 420ms cubic-bezier(0.34, 1.3, 0.64, 1), padding 420ms, opacity 240ms 60ms, visibility 0s; }
+/* What is inside follows the shape: the record rolls in, then the song and the controls rise. */
+.island .disc, .island .top, .island .controls { transition: translate 360ms cubic-bezier(0.34, 1.3, 0.64, 1), scale 360ms cubic-bezier(0.34, 1.3, 0.64, 1), rotate 420ms cubic-bezier(0.32, 0.72, 0, 1); }
+.island:not(.expanded) .disc { scale: 0.5; rotate: -120deg; }
+.island:not(.expanded) .top, .island:not(.expanded) .controls { translate: 0 10px; }
+.island.expanded .top { transition-delay: 60ms; }
+.island.expanded .controls { transition-delay: 110ms; }
+.island #bar-art, .island .bars { transition: scale 380ms 220ms cubic-bezier(0.34, 1.6, 0.64, 1), opacity 200ms 220ms; }
+.island:not(.ready) #bar-art, .island:not(.ready) .bars { scale: 0.3; opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .island .glass, .island .player, .island .disc, .island .top, .island .controls, .island #bar-art, .island .bars { transition: none !important; }
+  .playing .bars i { animation: none; scale: 1 0.7; }
+}

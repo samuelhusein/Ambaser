@@ -453,6 +453,9 @@ function drawAppearance(): void {
 // So does this one.
 const lyricsButtons = document.querySelectorAll<HTMLButtonElement>('[data-lyrics]');
 for (const b of lyricsButtons) b.addEventListener('click', () => api.setLyrics(b.dataset.lyrics === 'on'));
+const miniButtons = document.querySelectorAll<HTMLButtonElement>('[data-mini]');
+for (const b of miniButtons) b.addEventListener('click', () => api.setMiniIsland(b.dataset.mini === 'island'));
+(document.getElementById('mini-style') as HTMLDivElement).hidden = !api.isMac; // only macOS has the island
 
 // Appearance applies as soon as it is picked; no Save needed.
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-mode]')) {
@@ -562,6 +565,7 @@ function render(state: BrowserState): void {
   adblockButton.title = state.adblock ? 'Ad blocker is on (click to turn off)' : 'Ad blocker is off (click to turn on)';
   adblockButton.setAttribute('aria-pressed', String(state.adblock));
   for (const b of lyricsButtons) b.setAttribute('aria-pressed', String((b.dataset.lyrics === 'on') === state.lyrics));
+  for (const b of miniButtons) b.setAttribute('aria-pressed', String((b.dataset.mini === 'island') === state.miniIsland));
   appearance = state.appearance;
   drawAppearance();
   lastState = state;

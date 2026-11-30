@@ -36,6 +36,7 @@ const api: BrowserApi = {
   focusPage: () => ipcRenderer.send('page:focus'),
   toggleAdblock: () => ipcRenderer.send('adblock:toggle'),
   setLyrics: (on: boolean) => ipcRenderer.send('lyrics:set', on),
+  setMiniIsland: (on: boolean) => ipcRenderer.send('mini:style', on),
   listMedia: () => ipcRenderer.invoke('media:list', ''),
   openMiniPlayer: (tabId: number) => ipcRenderer.send('media:mini', tabId),
   mediaCommand: (tabId: number, command: MediaCommand, value?: number) => ipcRenderer.send('media:command', tabId, command, value ?? 0),

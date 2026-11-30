@@ -13,6 +13,14 @@ electron_1.contextBridge.exposeInMainWorld('miniPlayer', {
     onSide: (callback) => {
         electron_1.ipcRenderer.on('mini:side', (_event, above) => callback(above));
     },
+    // The island only: it is on screen now.
+    onEnter: (callback) => {
+        electron_1.ipcRenderer.once('mini:enter', () => callback());
+    },
+    // The island only: whether it is open.
+    onExpand: (callback) => {
+        electron_1.ipcRenderer.on('mini:expand', (_event, expanded) => callback(expanded));
+    },
     // For the song last passed to onUpdate. Empty when there are none; rejects when they could not be fetched.
     lyrics: () => electron_1.ipcRenderer.invoke('mini:lyrics'),
 });

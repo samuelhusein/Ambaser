@@ -196,6 +196,7 @@ function snapshot({ tabs, groups, activeTab }) {
         appearance: store_1.store.appearance(),
         adblock: store_1.store.adblock(),
         lyrics: store_1.store.lyrics(),
+        miniIsland: store_1.store.miniIsland(),
         media: tabs.some((t) => t.media && !t.sleeping),
         update,
         // Marked only once there is more than one to tell apart.
@@ -874,6 +875,14 @@ function registerIpc() {
         if (typeof on !== 'boolean')
             return;
         store_1.store.setLyrics(on);
+        for (const win of windows)
+            broadcast(win);
+    });
+    onCommand('mini:style', (_w, on) => {
+        if (typeof on !== 'boolean' || on === store_1.store.miniIsland())
+            return;
+        store_1.store.setMiniIsland(on);
+        (0, mini_player_1.reopenMiniPlayer)(); // an open one changes at once
         for (const win of windows)
             broadcast(win);
     });

@@ -13,6 +13,14 @@ contextBridge.exposeInMainWorld('miniPlayer', {
   onSide: (callback: (above: boolean) => void) => {
     ipcRenderer.on('mini:side', (_event, above: boolean) => callback(above));
   },
+  // The island only: it is on screen now.
+  onEnter: (callback: () => void) => {
+    ipcRenderer.once('mini:enter', () => callback());
+  },
+  // The island only: whether it is open.
+  onExpand: (callback: (expanded: boolean) => void) => {
+    ipcRenderer.on('mini:expand', (_event, expanded: boolean) => callback(expanded));
+  },
   // For the song last passed to onUpdate. Empty when there are none; rejects when they could not be fetched.
   lyrics: (): Promise<LyricLine[]> => ipcRenderer.invoke('mini:lyrics'),
 });

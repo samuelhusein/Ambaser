@@ -19,7 +19,7 @@ import { promisify } from 'util';
 import { applyAdblock, loadAdblock, unwatchAdblock, watchAdblock } from './adblock';
 import { allowGoogleLogin } from './google-login';
 import { closePicker, focusPicker, pickProfile } from './profile-picker';
-import { closeAutoMiniPlayer, hasMiniPlayer, inMiniPlayer, openMiniPlayer } from './mini-player';
+import { closeAutoMiniPlayer, hasMiniPlayer, inMiniPlayer, openMiniPlayer, reopenMiniPlayer } from './mini-player';
 import { addProfile, currentProfile, listProfiles, mustPickProfile, openProfile, relaunchArgs, removeProfile, updateProfile, useProfile, watchProfiles, whyKeep } from './profiles';
 import qrcode from 'qrcode-generator';
 import { downloadAction, downloadList, forgetDownloads, onDownloadsChange } from './downloads';
@@ -190,6 +190,7 @@ function snapshot({ tabs, groups, activeTab }: Win): BrowserState {
     appearance: store.appearance(),
     adblock: store.adblock(),
     lyrics: store.lyrics(),
+    miniIsland: store.miniIsland(),
     media: tabs.some((t) => t.media && !t.sleeping),
     update,
     // Marked only once there is more than one to tell apart.
@@ -826,6 +827,12 @@ function registerIpc(): void {
   onCommand('lyrics:set', (_w, on) => {
     if (typeof on !== 'boolean') return;
     store.setLyrics(on);
+    for (const win of windows) broadcast(win);
+  });
+  onCommand('mini:style', (_w, on) => {
+    if (typeof on !== 'boolean' || on === store.miniIsland()) return;
+    store.setMiniIsland(on);
+    reopenMiniPlayer(); // an open one changes at once
     for (const win of windows) broadcast(win);
   });
   onQuery('media:list', (w) => listMedia(w));
