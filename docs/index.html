@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ambaser, browser dari Ngawi Timur</title>
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="island" class="island" tabindex="0" role="group" aria-label="Contoh island pemutar musik">
+  <div class="island-bar"><span class="art"></span><span class="island-hint">Sorot aku</span><span class="eq"><i></i><i></i><i></i><i></i></span></div>
+  <div class="island-body">
+    <span class="record"><span class="art"></span></span>
+    <div class="island-main">
+      <strong class="song">Senja di Ambarawa</strong>
+      <span class="artist">Mas Amba</span>
+      <div class="progress"><i></i></div>
+    </div>
+    <button id="play" type="button" aria-label="Jeda animasi"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+    <button id="next" type="button" aria-label="Lagu berikutnya"><svg viewBox="0 0 24 24"><path d="M6 5l9 7-9 7zM18 5v14"/></svg></button>
+  </div>
+</div>
+
+<header class="hero">
+  <svg class="mark" viewBox="256 240 512 544" aria-hidden="true">
+    <defs>
+      <linearGradient id="l" gradientUnits="userSpaceOnUse" x1="326" y1="714" x2="512" y2="310"><stop stop-color="#9175e6"/><stop offset="1" stop-color="#e6d9fd"/></linearGradient>
+      <linearGradient id="r" gradientUnits="userSpaceOnUse" x1="512" y1="310" x2="698" y2="714"><stop stop-color="#eafcff"/><stop offset="1" stop-color="#36b8ad"/></linearGradient>
+    </defs>
+    <path d="M326 714L512 310" pathLength="1" stroke="url(#l)"/><path d="M512 310L698 714" pathLength="1" stroke="url(#r)"/><circle cx="512" cy="642" r="52"/>
+  </svg>
+  <h1><span>Browser</span> <span>dari</span> <span>Ngawi</span> <span>Timur.</span></h1>
+  <p class="lead">Ambaser di-develop oleh Mas Amba di Ambarawa. Ringan, memblokir iklan, dan musiknya tetap jalan di mana pun kamu bekerja.</p>
+  <div class="actions">
+    <a id="download" class="btn" href="https://github.com/samuelhusein/Ambaser/archive/refs/heads/main.zip">Download ZIP</a>
+    <a class="quiet" href="https://github.com/samuelhusein/Ambaser">Lihat di GitHub</a>
+  </div>
+  <div class="themes" role="group" aria-label="Warna tema">
+    <span>Coba tujuh temanya</span>
+    <button type="button" data-theme="graphite" aria-label="Graphite"></button>
+    <button type="button" data-theme="midnight" aria-label="Midnight" aria-pressed="true"></button>
+    <button type="button" data-theme="titanium" aria-label="Titanium"></button>
+    <button type="button" data-theme="aurora" aria-label="Aurora"></button>
+    <button type="button" data-theme="rose" aria-label="Rose"></button>
+    <button type="button" data-theme="champagne" aria-label="Champagne"></button>
+    <button type="button" data-theme="emerald" aria-label="Emerald"></button>
+  </div>
+</header>
+
+<main>
+  <div class="stage"><img class="window" src="screenshots/01-new-tab.jpg" width="1600" height="1000" alt="Tab baru Ambaser dengan wallpaper harian, situs yang di-pin, dan riwayat"></div>
+
+  <div class="ticker" aria-hidden="true"><div>
+    <span>Pemblokir iklan</span><span>Grup tab</span><span>Mini player</span><span>Lirik</span><span>Profil</span><span>Incognito</span><span>Kode QR</span><span>Tab tidur</span>
+    <span>Pemblokir iklan</span><span>Grup tab</span><span>Mini player</span><span>Lirik</span><span>Profil</span><span>Incognito</span><span>Kode QR</span><span>Tab tidur</span>
+  </div></div>
+
+  <section class="split music">
+    <div class="copy reveal">
+      <h2>Musiknya ikut ke mana saja</h2>
+      <p>Mini player tetap di atas aplikasi lain. Di Mac ia juga bisa jadi island di tengah atas layar, seperti yang menggantung di atas halaman ini.</p>
+      <p>Lirik berjalan mengikuti lagu kalau tersedia. Fitur ini mati sampai kamu menyalakannya.</p>
+    </div>
+    <div class="player reveal" aria-label="Contoh mini player dengan lirik">
+      <ol class="lyrics"><li>Langit jingga di atas rawa</li><li>Kereta tua pulang perlahan</li><li>Kubuka tab, kuputar lagu</li><li>Senja diam di Ambarawa</li><li>Angin membawa kabar dari Ngawi</li><li>Sampai lampu kota menyala</li></ol>
+      <div class="player-foot"><span class="record"><span class="art"></span></span><div><strong class="song">Senja di Ambarawa</strong><span class="artist">Mas Amba</span></div><span class="eq"><i></i><i></i><i></i><i></i></span></div>
+    </div>
+  </section>
+
+  <section class="tabs-show">
+    <div class="copy reveal">
+      <h2>Tab rapi, memori lega</h2>
+      <p>Kelompokkan tab dengan nama dan warna. Tab di belakang yang menganggur 10 menit ditidurkan, lalu bangun lagi saat kamu klik.</p>
+    </div>
+    <div class="tabstrip reveal" aria-hidden="true">
+      <span class="group">Baca</span><span class="tab">Ambarawa</span><span class="tab sleeper">Resep rawon<b>z</b><b>z</b><b>z</b></span>
+      <span class="group two">Kerja</span><span class="tab">Laporan</span><span class="tab sleeper late">Rapat kemarin<b>z</b><b>z</b><b>z</b></span>
+    </div>
+    <img class="window tilt" src="screenshots/02-tab-groups.jpg" width="1600" height="1000" loading="lazy" alt="Grup tab Baca dan Kerja di Ambaser">
+  </section>
+
+  <section class="split">
+    <div class="stack">
+      <img class="window back reveal" src="screenshots/09-incognito.jpg" width="1600" height="1000" loading="lazy" alt="Jendela incognito">
+      <img class="window front reveal" src="screenshots/07-profile-picker.png" width="1280" height="1120" loading="lazy" alt="Halaman pilih profil">
+    </div>
+    <div class="copy reveal">
+      <h2>Siapa yang mau browsing?</h2>
+      <p>Tiap profil punya login, riwayat, favorit, dan pengaturannya sendiri. Kerja dan main tidak pernah tercampur.</p>
+      <p>Butuh yang tidak berbekas? Buka jendela incognito.</p>
+    </div>
+  </section>
+
+  <section class="split">
+    <div class="copy reveal">
+      <h2>Semua suara, satu panel</h2>
+      <p>Tombol not musik menampilkan setiap tab yang memutar sesuatu: jeda, ganti lagu, geser posisi, atau buka mini player.</p>
+    </div>
+    <img class="window reveal" src="screenshots/03-media-control-center.jpg" width="1600" height="1000" loading="lazy" alt="Pusat kontrol media">
+  </section>
+
+  <section class="install reveal">
+    <h2>Pasang dalam tiga langkah</h2>
+    <ol>
+      <li>Install <a href="https://nodejs.org">Node.js</a> 20 atau lebih baru, lalu ekstrak ZIP-nya.</li>
+      <li>Di folder hasil ekstrak, jalankan <code>npm install</code></li>
+      <li>Buka Ambaser dengan <code>npm start</code></li>
+    </ol>
+    <a class="btn" data-download href="https://github.com/samuelhusein/Ambaser/archive/refs/heads/main.zip">Download ZIP</a>
+  </section>
+</main>
+
+<footer><img src="icon.png" width="40" height="40" alt=""><span>Ambaser <span id="version"></span>, dibuat di Ambarawa.</span></footer>
+<script src="page.js"></script>
+</body>
+</html>
