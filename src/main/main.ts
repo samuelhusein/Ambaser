@@ -847,7 +847,11 @@ function registerIpc(): void {
   });
   onCommand('window:action', ({ win }, action) => {
     if (action === 'close') win.close();
-    else if (action === 'minimize') win.minimize();
+    else if (action === 'minimize' && IS_MAC && win.isFullScreen()) {
+      // macOS ignores minimize on a full screen window, so it leaves full screen first.
+      win.once('leave-full-screen', () => win.minimize());
+      win.setFullScreen(false);
+    } else if (action === 'minimize') win.minimize();
     else if (action === 'fullscreen') win.setFullScreen(!win.isFullScreen());
   });
   onCommand('tab:drop', (w, id, drop) => {
