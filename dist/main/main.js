@@ -278,6 +278,15 @@ function sleepTab(w, tab, after = SLEEP_AFTER_MS) {
     broadcast(w);
     return true;
 }
+// A tab with a player stays awake while it plays, also when nothing is heard just then: muted in the page,
+// a quiet part, or between two songs. The idle time starts again from when it was last seen playing.
+async function sleepUnlessPlaying(w, tab, after) {
+    if (tab.media && !tab.sleeping && (await mediaOf(tab))?.playing) {
+        tab.lastActive = Date.now();
+        return false;
+    }
+    return windows.includes(w) && w.tabs.includes(tab) && sleepTab(w, tab, after); // either may have closed meanwhile
+}
 function wake(tab) {
     tab.sleeping = false;
     tab.loading = false; // an event ignored while asleep must not leave the spinner on
@@ -291,13 +300,13 @@ function memoryShort() {
     return used > total / 4 || (IS_WINDOWS && free < total / 10);
 }
 // Puts the longest unused background tabs to sleep, a few per check, so the next check sees what that freed.
-function relieveMemory() {
+async function relieveMemory() {
     if (!memoryShort())
         return;
     const all = windows.flatMap((w) => w.tabs.map((tab) => ({ w, tab }))).sort((a, b) => a.tab.lastActive - b.tab.lastActive);
     let slept = 0;
     for (const { w, tab } of all)
-        if (slept < 3 && sleepTab(w, tab, SHORT_SLEEP_AFTER_MS))
+        if (slept < 3 && (await sleepUnlessPlaying(w, tab, SHORT_SLEEP_AFTER_MS)))
             slept++;
 }
 // What each tab and part of the app uses, for comparing with other browsers. Private memory where the
@@ -560,6 +569,7 @@ function createTab(w, url, groupId = null) {
     });
     // The speaker icon on the tab, and the media control center.
     wc.on('audio-state-changed', () => {
+        tab.lastActive = Date.now(); // sound that has just stopped does not leave an idle tab
         if (wc.isCurrentlyAudible())
             tab.media = true;
         broadcast(w);
@@ -1481,7 +1491,7 @@ electron_1.app.whenReady().then(async () => {
     setInterval(() => {
         for (const w of windows)
             for (const tab of w.tabs)
-                sleepTab(w, tab);
+                void sleepUnlessPlaying(w, tab);
         saveSession(); // a crash, a kill or a Windows shutdown loses at most this minute of tabs
     }, 60 * 1000);
     setInterval(relieveMemory, 20 * 1000);
