@@ -936,7 +936,13 @@ function registerIpc(): void {
         await sh(`tar -xf "${zip}" -C "${root}" --strip-components=1`); // GitHub puts everything in one top folder
         fs.rmSync(zip, { force: true });
       }
+      // Windows cannot replace Electron while it runs, so scripts/check-electron.js does it at the next "npm start".
+      const read = (file: string) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+      if (IS_WINDOWS && read('package-lock.json').packages['node_modules/electron'].version !== read('node_modules/electron/package.json').version) {
+        return 'Update downloaded. To finish, close every Ambaser window (all profiles), then run npm start';
+      }
       if (lock() !== before) await sh('npm install --no-audit --no-fund');
+      await sh('node scripts/install-vmp.js'); // a new signature may come without new packages
       const { response } = await dialog.showMessageBox(w.win, { type: 'info', message: 'Update downloaded', detail: 'Restart now to use it? Your tabs are restored.', buttons: ['Later', 'Restart'], defaultId: 1, cancelId: 0 });
       if (response !== 1) return 'Updated. Restart to use it';
       saveSession(); // app.exit skips the quit and close events that would save the tabs
@@ -1306,8 +1312,10 @@ app.whenReady().then(async () => {
   buildMenu();
   watchProfiles(showProfiles);
   void loadAdblock(WEB_PARTITION); // not awaited: the first start downloads the filter lists
-  // A page opened before Widevine is ready cannot play protected media. Offline, start without it.
-  await components?.whenReady().catch((err: Error) => console.error(`widevine: ${err.message}`));
+  // A page opened before Widevine is ready cannot play protected media. Offline, start without it. The
+  // first download can be slow: after 10 seconds it goes on in the background, and DRM pages need a reload or restart.
+  const widevine = components?.whenReady().catch((err: Error) => console.error(`widevine: ${err.message}`));
+  await Promise.race([widevine, new Promise((resolve) => setTimeout(resolve, 10000))]);
   reopenWindow();
   closePicker();
   setInterval(() => {

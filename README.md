@@ -99,5 +99,8 @@ Pinned sites, the last session, network settings, site permissions and trusted c
 
 - Memory use is capped with startup flags in `src/main/main.ts` (JS heap, disk cache). Raise them if a heavy site runs out of memory.
 - On macOS, `npm install` and `npm run build` sign the local Electron (`scripts/sign-electron.js`), because macOS refuses notifications from an unsigned app. Site notifications only arrive while the site's tab is still there; Web Push is not supported.
+- **DRM (Spotify)**: Ambaser uses castLabs' Electron, which downloads Widevine on the first start (the window waits at most 10 seconds for it). DRM sites also need a production VMP signature. Those are in `vmp/`, named after the SHA-256 of the `electron.exe` they belong to, and `scripts/install-vmp.js` installs the matching one on `npm install` and `npm run build`. Only Windows x64 is signed so far.
+- **Changing the Electron version** needs a new signature before release: sign `node_modules/electron/dist` with [castLabs EVS](https://github.com/castlabs/electron-releases/wiki/EVS) (`sign-pkg --streaming`, add `--gz` on a slow connection), then copy `electron.exe.sig` to `vmp/<SHA-256 of electron.exe, lowercase>.sig`. The current signature is valid until about July 2030. Never commit the EVS login (`~/.config/evs`).
+- On Windows, an update that changes Electron is finished by closing every Ambaser window and running `npm start`.
 - The sleep delay is `SLEEP_AFTER_MS` in `src/main/main.ts`.
 - Form data typed into a tab that went to sleep is lost.

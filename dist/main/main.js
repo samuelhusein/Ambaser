@@ -1019,8 +1019,14 @@ function registerIpc() {
                 await sh(`tar -xf "${zip}" -C "${root}" --strip-components=1`); // GitHub puts everything in one top folder
                 fs.rmSync(zip, { force: true });
             }
+            // Windows cannot replace Electron while it runs, so scripts/check-electron.js does it at the next "npm start".
+            const read = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+            if (IS_WINDOWS && read('package-lock.json').packages['node_modules/electron'].version !== read('node_modules/electron/package.json').version) {
+                return 'Update downloaded. To finish, close every Ambaser window (all profiles), then run npm start';
+            }
             if (lock() !== before)
                 await sh('npm install --no-audit --no-fund');
+            await sh('node scripts/install-vmp.js'); // a new signature may come without new packages
             const { response } = await electron_1.dialog.showMessageBox(w.win, { type: 'info', message: 'Update downloaded', detail: 'Restart now to use it? Your tabs are restored.', buttons: ['Later', 'Restart'], defaultId: 1, cancelId: 0 });
             if (response !== 1)
                 return 'Updated. Restart to use it';
@@ -1402,8 +1408,10 @@ electron_1.app.whenReady().then(async () => {
     buildMenu();
     (0, profiles_1.watchProfiles)(showProfiles);
     void (0, adblock_1.loadAdblock)(WEB_PARTITION); // not awaited: the first start downloads the filter lists
-    // A page opened before Widevine is ready cannot play protected media. Offline, start without it.
-    await components?.whenReady().catch((err) => console.error(`widevine: ${err.message}`));
+    // A page opened before Widevine is ready cannot play protected media. Offline, start without it. The
+    // first download can be slow: after 10 seconds it goes on in the background, and DRM pages need a reload or restart.
+    const widevine = components?.whenReady().catch((err) => console.error(`widevine: ${err.message}`));
+    await Promise.race([widevine, new Promise((resolve) => setTimeout(resolve, 10000))]);
     reopenWindow();
     (0, profile_picker_1.closePicker)();
     setInterval(() => {
