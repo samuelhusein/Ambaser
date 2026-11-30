@@ -1026,7 +1026,7 @@ function registerIpc() {
             }
             if (lock() !== before)
                 await sh('npm install --no-audit --no-fund');
-            await sh('node scripts/install-vmp.js'); // a new signature may come without new packages
+            await sh('npm run postinstall'); // a new Widevine signature may come without new packages; macOS then needs code signing again
             const { response } = await electron_1.dialog.showMessageBox(w.win, { type: 'info', message: 'Update downloaded', detail: 'Restart now to use it? Your tabs are restored.', buttons: ['Later', 'Restart'], defaultId: 1, cancelId: 0 });
             if (response !== 1)
                 return 'Updated. Restart to use it';
