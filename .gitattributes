@@ -1,2 +1,4 @@
+# The build writes LF. With CRLF in a Windows checkout, Git takes every built file for changed and refuses to pull.
+* text=auto eol=lf
 # Changing line endings would break a signature.
 *.sig binary

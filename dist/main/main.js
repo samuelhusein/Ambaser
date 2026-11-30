@@ -1047,6 +1047,9 @@ function registerIpc() {
         try {
             const before = lock();
             if (fs.existsSync(path.join(root, '.git'))) {
+                // Every build rewrites dist. On Windows that can change only the line endings, and Git still refuses to
+                // pull over it. All of it is built from src, so it can go back to the committed files.
+                await sh('git checkout -- dist');
                 const { stdout } = await sh('git pull --ff-only');
                 if (/already up to date/i.test(stdout))
                     return 'Already up to date';
