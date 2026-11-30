@@ -20,8 +20,8 @@
       <span class="artist">Mas Amba</span>
       <div class="progress"><i></i></div>
     </div>
-    <button id="play" type="button" aria-label="Jeda animasi"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
-    <button id="next" type="button" aria-label="Lagu berikutnya"><svg viewBox="0 0 24 24"><path d="M6 5l9 7-9 7zM18 5v14"/></svg></button>
+    <button class="js-play" type="button" aria-label="Jeda animasi"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+    <button class="js-next" type="button" aria-label="Lagu berikutnya"><svg viewBox="0 0 24 24"><path d="M6 5l9 7-9 7zM18 5v14"/></svg></button>
   </div>
 </div>
 
@@ -62,12 +62,35 @@
   <section class="split music">
     <div class="copy reveal">
       <h2>Musiknya ikut ke mana saja</h2>
-      <p>Mini player tetap di atas aplikasi lain. Di Mac ia juga bisa jadi island di tengah atas layar, seperti yang menggantung di atas halaman ini.</p>
+      <p>Mini player tetap di atas aplikasi lain, dalam dua mode. Di Mac, pilih Window atau Island dari pusat kontrol media.</p>
       <p>Lirik berjalan mengikuti lagu kalau tersedia. Fitur ini mati sampai kamu menyalakannya.</p>
     </div>
-    <div class="player reveal" aria-label="Contoh mini player dengan lirik">
-      <ol class="lyrics"><li>Langit jingga di atas rawa</li><li>Kereta tua pulang perlahan</li><li>Kubuka tab, kuputar lagu</li><li>Senja diam di Ambarawa</li><li>Angin membawa kabar dari Ngawi</li><li>Sampai lampu kota menyala</li></ol>
-      <div class="player-foot"><span class="record"><span class="art"></span></span><div><strong class="song">Senja di Ambarawa</strong><span class="artist">Mas Amba</span></div><span class="eq"><i></i><i></i><i></i><i></i></span></div>
+    <div class="modes reveal">
+      <figure>
+        <figcaption><strong>Mode Window</strong> Jendela kecil yang bisa digeser ke mana saja. Coba tombolnya.</figcaption>
+        <div class="player">
+          <div class="fold"><ol class="lyrics"><li>Langit jingga di atas rawa</li><li>Kereta tua pulang perlahan</li><li>Kubuka tab, kuputar lagu</li><li>Senja diam di Ambarawa</li><li>Angin membawa kabar dari Ngawi</li><li>Sampai lampu kota menyala</li></ol></div>
+          <div class="player-foot">
+            <span class="record"><span class="art"></span></span>
+            <div class="player-main">
+              <div class="player-top">
+                <div><strong class="song">Senja di Ambarawa</strong><span class="artist">Mas Amba</span></div>
+                <button id="lyrics-toggle" type="button" aria-label="Lirik" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h13"/></svg></button>
+              </div>
+              <div class="controls">
+                <button class="js-prev" type="button" aria-label="Lagu sebelumnya"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 5l-9 7 9 7z"/></svg></button>
+                <button class="js-play" type="button" aria-label="Jeda animasi"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+                <button class="js-next" type="button" aria-label="Lagu berikutnya"><svg viewBox="0 0 24 24"><path d="M6 5l9 7-9 7zM18 5v14"/></svg></button>
+                <div class="progress"><i></i></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption><strong>Mode Island</strong> Khusus Mac, menempel di tengah atas layar.</figcaption>
+        <img class="island-shot" src="screenshots/06-dynamic-island.png" width="928" height="300" loading="lazy" alt="Mini player dalam mode island">
+      </figure>
     </div>
   </section>
 
@@ -100,21 +123,28 @@
       <h2>Semua suara, satu panel</h2>
       <p>Tombol not musik menampilkan setiap tab yang memutar sesuatu: jeda, ganti lagu, geser posisi, atau buka mini player.</p>
     </div>
-    <img class="window reveal" src="screenshots/03-media-control-center.jpg" width="1600" height="1000" loading="lazy" alt="Pusat kontrol media">
+    <picture class="reveal"><source media="(max-width: 600px)" srcset="screenshots/03-media-panel.jpg" width="470" height="310"><img class="window" src="screenshots/03-media-control-center.jpg" width="1600" height="1000" loading="lazy" alt="Pusat kontrol media"></picture>
   </section>
 
   <section class="install reveal">
     <h2>Pasang dalam tiga langkah</h2>
     <ol>
-      <li>Install <a href="https://nodejs.org">Node.js</a> 20 atau lebih baru, lalu ekstrak ZIP-nya.</li>
-      <li>Di folder hasil ekstrak, jalankan <code>npm install</code></li>
-      <li>Buka Ambaser dengan <code>npm start</code></li>
+      <li><span>Install <a href="https://nodejs.org">Node.js</a> 20 atau lebih baru, lalu ekstrak ZIP-nya.</span></li>
+      <li><span>Di folder hasil ekstrak, jalankan <code>npm install</code></span></li>
+      <li><span>Buka Ambaser dengan <code>npm start</code></span></li>
     </ol>
     <a class="btn" data-download href="https://github.com/samuelhusein/Ambaser/archive/refs/heads/main.zip">Download ZIP</a>
   </section>
 </main>
 
 <footer><img src="icon.png" width="40" height="40" alt=""><span>Ambaser <span id="version"></span>, dibuat di Ambarawa.</span></footer>
+<dialog id="desktop-only" aria-labelledby="desktop-title">
+  <img src="icon.png" width="64" height="64" alt="">
+  <h2 id="desktop-title">Download-nya di komputer, ya</h2>
+  <p>Ambaser hanya untuk desktop dan belum bisa dipasang di HP atau tablet. Buka halaman ini di komputermu untuk mengunduh.</p>
+  <button id="copy-link" class="btn" type="button">Salin tautan</button>
+  <form method="dialog"><button class="quiet-btn">Lihat-lihat dulu</button></form>
+</dialog>
 <script src="page.js"></script>
 </body>
 </html>

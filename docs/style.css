@@ -38,8 +38,8 @@ a { color: inherit; }
 .island-main { flex: 1; min-width: 0; }
 .song, .artist { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.35; }
 .artist { font-size: 13px; color: #c9d0ea; }
-.island button { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(255 255 255 / 12%); color: inherit; cursor: pointer; }
-.island button:hover { background: rgb(255 255 255 / 24%); }
+.island button, .player button { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(255 255 255 / 12%); color: inherit; cursor: pointer; }
+.island button:hover, .player button:hover { background: rgb(255 255 255 / 24%); }
 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .progress { margin-top: 10px; height: 4px; border-radius: 4px; background: rgb(255 255 255 / 18%); overflow: hidden; }
 .progress i { display: block; height: 100%; background: var(--cover); transform-origin: left; animation: fill 14s linear infinite; }
@@ -86,17 +86,29 @@ h1 span:nth-child(1) { animation-delay: 150ms; } h1 span:nth-child(2) { animatio
 .ticker span { display: flex; align-items: center; }
 .ticker span::after { content: ""; width: 12px; height: 12px; margin: 0 32px; border-radius: 50%; background: var(--accent); }
 @keyframes slide { to { translate: -50% 0; } }
-section { max-width: 1180px; margin: 0 auto; padding: 80px 24px; }
+section { max-width: 1180px; margin: 0 auto; padding: 80px 24px; overflow-x: clip; }
+picture { display: block; min-width: 0; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 64px; align-items: center; }
-.split.music { grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr); }
+.split.music { grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); }
 
 /* ---- Live lyrics ---- */
 .player { border-radius: 26px; overflow: hidden; background: rgb(8 8 20 / 45%); backdrop-filter: blur(20px); box-shadow: 0 40px 90px rgb(0 0 0 / 50%), inset 0 0 0 1px rgb(255 255 255 / 14%); }
-.lyrics { list-style: none; margin: 0; padding: 28px; height: 340px; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.fold { height: 270px; overflow: hidden; transition: height 420ms cubic-bezier(0.32, 0.72, 0, 1); }
+.fold.closed { height: 0; visibility: hidden; transition: height 420ms cubic-bezier(0.32, 0.72, 0, 1), visibility 420ms; }
+.lyrics { list-style: none; margin: 0; padding: 24px; height: 270px; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
 .lyrics li { font-size: 20px; line-height: 1.4; color: #c9d0ea; opacity: 0.45; transform-origin: left; transition: opacity 400ms, scale 400ms cubic-bezier(0.34, 1.5, 0.64, 1), color 400ms; }
 .lyrics li.now { opacity: 1; scale: 1.14; color: #fff; font-weight: 700; }
-.player-foot { display: flex; align-items: center; gap: 16px; padding: 20px 28px; border-top: 1px solid rgb(255 255 255 / 14%); background: linear-gradient(90deg, color-mix(in srgb, var(--cover) 35%, transparent), transparent); }
-.player-foot div { flex: 1; min-width: 0; }
+.player-foot { display: flex; align-items: center; gap: 16px; padding: 16px; border-top: 1px solid rgb(255 255 255 / 14%); background: linear-gradient(90deg, color-mix(in srgb, var(--cover) 35%, transparent), transparent); }
+.player-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.player-top, .controls { display: flex; align-items: center; gap: 4px; }
+.player-top > div { flex: 1; min-width: 0; }
+.controls .progress { flex: 1; margin: 0 0 0 8px; }
+#lyrics-toggle[aria-pressed="true"] { color: var(--accent); }
+.modes { display: grid; gap: 40px; min-width: 0; }
+.modes figure { margin: 0; min-width: 0; }
+.modes figcaption { margin-bottom: 12px; font-size: 15px; color: #c9d0ea; }
+.modes figcaption strong { display: block; font-size: 20px; color: #fff; }
+.island-shot { display: block; width: 100%; height: auto; }
 
 /* ---- Tabs that fall asleep ---- */
 .tabs-show .copy { max-width: 720px; }
@@ -118,9 +130,9 @@ section { max-width: 1180px; margin: 0 auto; padding: 80px 24px; }
 
 .install { max-width: 760px; text-align: center; }
 .install ol { list-style: none; counter-reset: step; margin: 0 0 40px; padding: 0; text-align: left; }
-.install li { counter-increment: step; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 18px 0; border-bottom: 1px solid rgb(255 255 255 / 14%); }
-.install li::before { content: counter(step); width: 2em; font-size: 36px; line-height: 1; font-weight: 800; color: var(--accent); }
-code { padding: 2px 10px; border-radius: 8px; background: rgb(0 0 0 / 40%); font: 15px ui-monospace, Menlo, monospace; }
+.install li { counter-increment: step; display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; padding: 18px 0; border-bottom: 1px solid rgb(255 255 255 / 14%); }
+.install li::before { content: counter(step); font-size: 36px; line-height: 1; font-weight: 800; color: var(--accent); }
+code { white-space: nowrap; padding: 2px 10px; border-radius: 8px; background: rgb(0 0 0 / 40%); font: 15px ui-monospace, Menlo, monospace; }
 footer { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 64px 24px; color: #c9d0ea; font-size: 15px; }
 
 /* ---- Motion tied to scrolling, where the browser can. ---- */
@@ -134,8 +146,44 @@ footer { display: flex; justify-content: center; align-items: center; gap: 12px;
   .stack .front { animation: float linear both; animation-timeline: view(); }
   @keyframes float { from { translate: 0 90px; } to { translate: 0 -50px; } }
 }
+dialog { width: min(360px, 100vw - 32px); padding: 28px 24px; border: 1px solid rgb(255 255 255 / 18%); border-radius: 24px; background: var(--g2); color: #f4f7ff; text-align: center; box-shadow: 0 30px 80px rgb(0 0 0 / 60%); }
+dialog[open] { animation: appear 420ms cubic-bezier(0.34, 1.4, 0.64, 1); }
+@keyframes appear { from { opacity: 0; translate: 0 40px; scale: 0.9; } }
+dialog::backdrop { background: rgb(5 6 16 / 70%); backdrop-filter: blur(6px); }
+dialog h2 { margin: 12px 0; font-size: 26px; line-height: 1.15; }
+dialog p { font-size: 15px; }
+dialog button { font: inherit; cursor: pointer; }
+dialog .btn { width: 100%; border: 0; font-weight: 700; }
+.quiet-btn { margin-top: 12px; padding: 8px 16px; border: 0; background: none; color: #c9d0ea; text-decoration: underline; }
+
 @media (max-width: 800px) {
   .split, .split.music { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+}
+@media (max-width: 600px) {
+  body { font-size: 16px; }
+  /* It would cover the text while scrolling, so here it stays at the top of the page. */
+  .island { position: absolute; }
+  .hero { padding: 76px 20px 40px; }
+  .themes { gap: 10px; margin-top: 32px; }
+  .themes span { width: 100%; }
+  .themes button { width: 28px; height: 28px; }
+  section { padding: 44px 20px; }
+  h2 { font-size: 34px; margin-bottom: 16px; }
+  .ticker { margin: 48px 0; padding: 12px 0; font-size: 24px; }
+  .ticker span::after { width: 8px; height: 8px; margin: 0 20px; }
+  .stage { padding: 0 16px; }
+  /* Whole windows are too small to read on a phone: show part of each, larger. */
+  .stage .window, .tabs-show > .window { aspect-ratio: 1; object-fit: cover; object-position: 28% 0; }
+  .tabs-show > .window { object-position: 35% 0; }
+  .tabstrip { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin: 20px 0 32px; font-size: 13px; }
+  .group, .tab { padding: 8px 12px; text-align: center; white-space: nowrap; }
+  .stack { padding-bottom: 34%; }
+  .stack .front { width: 68%; }
+  .record { width: 60px; height: 60px; }
+  .player-foot { gap: 12px; padding: 12px; }
+  .lyrics { padding: 20px; height: 240px; }
+  .fold:not(.closed) { height: 240px; }
+  .lyrics li { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
