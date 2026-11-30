@@ -47,8 +47,11 @@ let picker = null;
 function pickProfile(title, icon) {
     return new Promise((resolve) => {
         const win = new electron_1.BrowserWindow({
-            width: 420,
-            height: 480,
+            width: 640,
+            height: 560,
+            backgroundColor: '#1c1b3c', // the page's own, so no white flash
+            // The page runs to the top of the window on macOS and is dragged by its empty parts.
+            ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' } : {}),
             title,
             icon,
             autoHideMenuBar: true,

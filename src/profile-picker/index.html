@@ -7,8 +7,24 @@
   <link rel="stylesheet" href="profile-picker.css">
 </head>
 <body>
-  <h1>Choose a profile</h1>
-  <div id="profiles"></div>
+  <main>
+    <!-- The app icon's mark. Its dot takes the colour of the profile pointed at. -->
+    <svg id="mark" viewBox="256 240 512 544" aria-hidden="true">
+      <defs>
+        <linearGradient id="left" gradientUnits="userSpaceOnUse" x1="326" y1="714" x2="512" y2="310">
+          <stop offset="0" stop-color="#9175e6"/><stop offset="1" stop-color="#e6d9fd"/>
+        </linearGradient>
+        <linearGradient id="right" gradientUnits="userSpaceOnUse" x1="512" y1="310" x2="698" y2="714">
+          <stop offset="0" stop-color="#eafcff"/><stop offset="1" stop-color="#36b8ad"/>
+        </linearGradient>
+      </defs>
+      <path d="M326 714L512 310" pathLength="1" stroke="url(#left)"/>
+      <path d="M512 310L698 714" pathLength="1" stroke="url(#right)"/>
+      <circle cx="512" cy="642" r="52"/>
+    </svg>
+    <h1>Who’s browsing?</h1>
+    <div id="profiles"></div>
+  </main>
   <script src="profile-picker.js"></script>
 </body>
 </html>
