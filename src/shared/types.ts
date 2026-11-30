@@ -29,6 +29,7 @@ export interface BrowserState {
   groups: GroupState[];
   appearance: Appearance;
   adblock: boolean;
+  lyrics: boolean;
   media: boolean; // a tab in this window has played sound since it loaded
   update: UpdateInfo | null; // a newer version exists on GitHub
   profile: Profile | null; // the one in use; null while there is only one
@@ -167,6 +168,7 @@ export interface BrowserApi {
   togglePin(): void;
   newIncognito(): void;
   toggleAdblock(): void;
+  setLyrics(on: boolean): void;
   listMedia(): Promise<MediaInfo[]>;
   openMiniPlayer(tabId: number): void;
   mediaCommand(tabId: number, command: MediaCommand, value?: number): void;

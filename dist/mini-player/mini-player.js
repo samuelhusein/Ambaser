@@ -23,16 +23,22 @@ document.addEventListener('keydown', (event) => {
 });
 art.addEventListener('error', () => (art.hidden = true));
 
-// Lyrics start closed, but are looked up with each song, so that they open at once.
+// Lyrics start closed, but with the setting on are looked up with each song, so that they open at once.
 const lyrics = get('lyrics');
 const lyricsButton = get('lyrics-btn');
 lyricsButton.hidden = !new URLSearchParams(location.search).has('lyrics'); // not in incognito
 document.documentElement.classList.toggle('incognito', lyricsButton.hidden);
 let song = null; // what onUpdate last got
 let updatedAt = 0;
-let shownFor = null; // the song the lyrics are for
+let shownFor = null; // the song the lyrics are for, or 'off'
 let retryAt = Infinity; // when to ask again after a failure
-let state = 'none'; // or 'loading' or 'found'
+let state = 'none'; // or 'loading', 'found', or 'off' in Settings
+const HOW_TO_TURN_ON = `Lyrics are off. To turn them on:
+1. In Ambaser, open the ⋮ menu and choose Settings.
+2. Choose Privacy.
+3. Under Song lyrics, choose On.
+
+When on, the title and first artist of each song are sent to lrclib.net while the mini player is open.`;
 let wanted = false; // the user opened them: they close for a song without lyrics and come back with the next
 let request = 0; // answers for an earlier song are dropped
 let timed = []; // [time, element]
@@ -88,15 +94,23 @@ function showLines(lines, message) {
 function showState(next, hint) {
   state = next;
   // While looking, they stay as they are: two songs in a row without lyrics must not flash the panel.
-  const open = wanted && (state === 'found' || (state === 'loading' && unfolded));
+  const open = wanted && (state === 'found' || state === 'off' || (state === 'loading' && unfolded));
   if (open !== unfolded) void unfold(open);
   lyricsButton.ariaPressed = String(open);
-  lyricsButton.disabled = state !== 'found' && !open; // open ones can always be closed
+  lyricsButton.disabled = state !== 'found' && state !== 'off' && !open; // open ones can always be closed
   lyricsButton.title = hint;
   followLyrics();
 }
 
-async function updateLyrics() {
+async function updateLyrics(on) {
+  if (!on && shownFor !== 'off') {
+    shownFor = 'off';
+    request++; // drops an answer still on its way
+    wanted = false;
+    showLines([], HOW_TO_TURN_ON);
+    showState('off', 'Lyrics are off. Click to see how to turn them on');
+  }
+  if (!on) return;
   // Without a player for a moment, as between two songs, the last lyrics stay.
   if (lyricsButton.hidden || !song) return;
   // With the length, which a page can report a moment after the new title; the version is chosen by it.
@@ -140,11 +154,11 @@ lyricsButton.addEventListener('click', () => {
 });
 
 // null: the page has no player now, for example between two pages.
-miniPlayer.onUpdate((media, theme) => {
+miniPlayer.onUpdate((media, theme, lyricsOn) => {
   document.documentElement.dataset.theme = theme;
   song = media;
   updatedAt = performance.now();
-  void updateLyrics();
+  void updateLyrics(lyricsOn);
   followLyrics();
   const artwork = media?.artwork ?? '';
   if (art.dataset.src !== artwork) {

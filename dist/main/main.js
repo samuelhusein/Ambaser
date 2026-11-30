@@ -195,6 +195,7 @@ function snapshot({ tabs, groups, activeTab }) {
         groups,
         appearance: store_1.store.appearance(),
         adblock: store_1.store.adblock(),
+        lyrics: store_1.store.lyrics(),
         media: tabs.some((t) => t.media && !t.sleeping),
         update,
         // Marked only once there is more than one to tell apart.
@@ -866,6 +867,13 @@ function registerIpc() {
         (0, adblock_1.applyAdblock)();
         if (w.activeTab)
             reload(w.activeTab.view.webContents);
+        for (const win of windows)
+            broadcast(win);
+    });
+    onCommand('lyrics:set', (_w, on) => {
+        if (typeof on !== 'boolean')
+            return;
+        store_1.store.setLyrics(on);
         for (const win of windows)
             broadcast(win);
     });

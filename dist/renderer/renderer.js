@@ -415,6 +415,10 @@ function drawAppearance() {
     for (const b of document.querySelectorAll('[data-wallpaper]'))
         b.setAttribute('aria-pressed', String(b.dataset.wallpaper === appearance.wallpaper));
 }
+// So does this one.
+const lyricsButtons = document.querySelectorAll('[data-lyrics]');
+for (const b of lyricsButtons)
+    b.addEventListener('click', () => api.setLyrics(b.dataset.lyrics === 'on'));
 // Appearance applies as soon as it is picked; no Save needed.
 for (const b of document.querySelectorAll('[data-mode]')) {
     b.addEventListener('click', () => api.setAppearance({ ...appearance, mode: b.dataset.mode }));
@@ -518,6 +522,8 @@ function render(state) {
     adblockButton.style.opacity = state.adblock ? '' : '0.4';
     adblockButton.title = state.adblock ? 'Ad blocker is on (click to turn off)' : 'Ad blocker is off (click to turn on)';
     adblockButton.setAttribute('aria-pressed', String(state.adblock));
+    for (const b of lyricsButtons)
+        b.setAttribute('aria-pressed', String((b.dataset.lyrics === 'on') === state.lyrics));
     appearance = state.appearance;
     drawAppearance();
     lastState = state;

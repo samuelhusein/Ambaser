@@ -3,8 +3,8 @@ import type { Appearance, LyricLine, MediaCommand, MediaInfo } from '../shared/t
 
 // All the mini player's own page gets. The main process listens on that window only.
 contextBridge.exposeInMainWorld('miniPlayer', {
-  onUpdate: (callback: (media: MediaInfo | null, theme: Appearance['theme']) => void) => {
-    ipcRenderer.on('mini:update', (_event, media: MediaInfo | null, theme: Appearance['theme']) => callback(media, theme));
+  onUpdate: (callback: (media: MediaInfo | null, theme: Appearance['theme'], lyricsOn: boolean) => void) => {
+    ipcRenderer.on('mini:update', (_event, media: MediaInfo | null, theme: Appearance['theme'], lyricsOn: boolean) => callback(media, theme, lyricsOn));
   },
   command: (command: MediaCommand, value?: number) => ipcRenderer.send('mini:command', command, value ?? 0),
   showTab: () => ipcRenderer.send('mini:show-tab'),

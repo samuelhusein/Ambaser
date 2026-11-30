@@ -35,6 +35,7 @@ const api: BrowserApi = {
   newIncognito: () => ipcRenderer.send('window:incognito'),
   focusPage: () => ipcRenderer.send('page:focus'),
   toggleAdblock: () => ipcRenderer.send('adblock:toggle'),
+  setLyrics: (on: boolean) => ipcRenderer.send('lyrics:set', on),
   listMedia: () => ipcRenderer.invoke('media:list', ''),
   openMiniPlayer: (tabId: number) => ipcRenderer.send('media:mini', tabId),
   mediaCommand: (tabId: number, command: MediaCommand, value?: number) => ipcRenderer.send('media:command', tabId, command, value ?? 0),

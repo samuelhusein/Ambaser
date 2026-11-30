@@ -189,6 +189,7 @@ function snapshot({ tabs, groups, activeTab }: Win): BrowserState {
     groups,
     appearance: store.appearance(),
     adblock: store.adblock(),
+    lyrics: store.lyrics(),
     media: tabs.some((t) => t.media && !t.sleeping),
     update,
     // Marked only once there is more than one to tell apart.
@@ -820,6 +821,11 @@ function registerIpc(): void {
     store.setAdblock(!store.adblock());
     applyAdblock();
     if (w.activeTab) reload(w.activeTab.view.webContents);
+    for (const win of windows) broadcast(win);
+  });
+  onCommand('lyrics:set', (_w, on) => {
+    if (typeof on !== 'boolean') return;
+    store.setLyrics(on);
     for (const win of windows) broadcast(win);
   });
   onQuery('media:list', (w) => listMedia(w));

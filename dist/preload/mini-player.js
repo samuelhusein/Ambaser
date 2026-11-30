@@ -4,7 +4,7 @@ const electron_1 = require("electron");
 // All the mini player's own page gets. The main process listens on that window only.
 electron_1.contextBridge.exposeInMainWorld('miniPlayer', {
     onUpdate: (callback) => {
-        electron_1.ipcRenderer.on('mini:update', (_event, media, theme) => callback(media, theme));
+        electron_1.ipcRenderer.on('mini:update', (_event, media, theme, lyricsOn) => callback(media, theme, lyricsOn));
     },
     command: (command, value) => electron_1.ipcRenderer.send('mini:command', command, value ?? 0),
     showTab: () => electron_1.ipcRenderer.send('mini:show-tab'),

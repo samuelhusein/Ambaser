@@ -61,7 +61,7 @@ function closeAutoMiniPlayer(parent) {
     if (current?.auto && current.parent === parent)
         current.win.destroy();
 }
-// Runs for each song while the mini player is open, so that the lyrics open at once. LRCLIB gets the
+// Only with the setting on. Runs for each song while the mini player is open, so that the lyrics open at once. LRCLIB gets the
 // title and first artist, without cookies. A page that names no artist is not asked about: its "title"
 // can be just the name of the page.
 async function fetchLyrics(ses, media) {
@@ -110,7 +110,7 @@ function openMiniPlayer(parent, page, player, auto) {
     const refresh = async () => {
         media = await player.state().catch(() => null);
         if (!win.isDestroyed())
-            wc.send('mini:update', media, store_1.store.appearance().theme); // a theme picked meanwhile shows too
+            wc.send('mini:update', media, store_1.store.appearance().theme, store_1.store.lyrics()); // settings changed meanwhile show too
     };
     wc.ipc.on('mini:command', (_event, command, value) => {
         player.command(command, value);
@@ -118,7 +118,7 @@ function openMiniPlayer(parent, page, player, auto) {
     });
     wc.ipc.on('mini:show-tab', () => player.showTab());
     const lyricsAllowed = page.session.isPersistent(); // never from an incognito window
-    wc.ipc.handle('mini:lyrics', () => (lyricsAllowed ? fetchLyrics(page.session, media) : []));
+    wc.ipc.handle('mini:lyrics', () => (lyricsAllowed && store_1.store.lyrics() ? fetchLyrics(page.session, media) : []));
     // The room for the lyrics is above the controls, or below them near the top of the screen. The controls
     // themselves stay where they are.
     let room = false;
