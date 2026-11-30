@@ -34,6 +34,8 @@ npm install
 npm start      # builds, then launches the app
 ```
 
+On macOS you can instead double-click `Ambaser.command`, which runs `npm start` (and `npm install` first if needed). A shortcut to it on the Desktop works too.
+
 Other scripts:
 
 ```bash
