@@ -127,6 +127,16 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .island:not(.expanded) #lyrics-panel { height: 0; opacity: 0; }
 /* The lyrics keep their width while the island changes its own, so that their lines do not wrap again. */
 .island #lyrics { right: auto; left: 50%; width: 438px; translate: -50%; border-top: 1px solid var(--line); }
+/* The curves that join it to the top of the screen, as a notch has. --half is half the island's width. */
+:root.island { --half: 150px; }
+:root.island.expanded { --half: 220px; }
+:root.island:not(.ready), :root.island.leaving { --half: 80px; }
+.island body::before, .island body::after { content: ""; position: fixed; top: 0; width: 12px; height: 12px; }
+.island body::before { right: calc(50% + var(--half)); background: radial-gradient(circle at 0 100%, transparent 11.5px, #000 12px); }
+.island body::after { left: calc(50% + var(--half)); background: radial-gradient(circle at 100% 100%, transparent 11.5px, #000 12px); }
+.island:not(.ready) body::before, .island:not(.ready) body::after { translate: 0 -100%; }
+.island.ready body::before, .island.ready body::after { transition: translate 420ms cubic-bezier(0.32, 0.72, 0, 1), left 380ms cubic-bezier(0.32, 0.72, 0, 1), right 380ms cubic-bezier(0.32, 0.72, 0, 1); }
+.island.leaving body::before, .island.leaving body::after { transition: translate 240ms cubic-bezier(0.5, 0, 0.75, 0), left 240ms, right 240ms; }
 /* Motion. It starts above the screen and slides down without overshoot, which would show a gap at the top; before that nothing moves, so that setting the island up
    is not seen. Width does not overshoot: the window is no wider than the open island. */
 .island:not(.ready) .glass { translate: 0 -100%; }
@@ -144,6 +154,6 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .island #bar-art, .island .bars { transition: scale 380ms 220ms cubic-bezier(0.34, 1.6, 0.64, 1), opacity 200ms 220ms; }
 .island:not(.ready) #bar-art, .island:not(.ready) .bars { scale: 0.3; opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .island .glass, .island .player, .island .disc, .island .top, .island .controls, .island #bar-art, .island .bars { transition: none !important; }
+  .island body::before, .island body::after, .island .glass, .island .player, .island .disc, .island .top, .island .controls, .island #bar-art, .island .bars { transition: none !important; }
   .playing .bars i { animation: none; scale: 1 0.7; }
 }

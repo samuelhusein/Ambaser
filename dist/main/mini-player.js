@@ -51,6 +51,7 @@ const LYRICS_HEIGHT = 260; // also in mini-player.css
 const CUT = process.platform !== 'darwin';
 const MARGIN = 24;
 const ISLAND_WIDTH = 300; // closed; also in mini-player.css
+const FLARE = 12; // the curve on each side where the island meets the top of the screen; also in mini-player.css
 let current = null;
 // Its tab must not go to sleep, or a paused song could not be resumed from here.
 const inMiniPlayer = (page) => current?.page === page;
@@ -90,12 +91,15 @@ function openMiniPlayer(parent, page, player, auto) {
     const notch = display.internal && menuBar >= 32;
     const bar = Math.max(menuBar, 32);
     const fullHeight = (island ? bar : 0) + HEIGHT + LYRICS_HEIGHT;
+    const windowWidth = island ? WIDTH + 2 * FLARE : WIDTH;
+    const islandX = Math.round(display.bounds.x + (display.bounds.width - windowWidth) / 2);
     const win = new electron_1.BrowserWindow({
-        width: WIDTH,
+        width: windowWidth,
         height: fullHeight,
-        x: island ? Math.round(display.bounds.x + (display.bounds.width - WIDTH) / 2) : x + width - WIDTH - MARGIN,
+        x: island ? islandX : x + width - WIDTH - MARGIN,
         y: island ? display.bounds.y : y + height - HEIGHT - MARGIN - LYRICS_HEIGHT,
         movable: !island,
+        roundedCorners: !island, // macOS would round the corners that must sit flat against the top of the screen
         frame: false,
         // The page draws the glass. Windows' own (acrylic) turns solid when its window is not focused, as this one rarely is.
         transparent: true,
@@ -124,7 +128,7 @@ function openMiniPlayer(parent, page, player, auto) {
         win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     if (island) {
         win.setAlwaysOnTop(true, 'status'); // above the menu bar
-        win.setPosition(Math.round(display.bounds.x + (display.bounds.width - WIDTH) / 2), display.bounds.y); // not pushed below it
+        win.setPosition(islandX, display.bounds.y); // not pushed below it
     }
     const wc = win.webContents;
     wc.setIgnoreMenuShortcuts(true); // Ctrl+W and the like would act on a browser window behind it
@@ -168,7 +172,7 @@ function openMiniPlayer(parent, page, player, auto) {
         const point = electron_1.screen.getCursorScreenPoint();
         const wide = expanded ? WIDTH : ISLAND_WIDTH;
         const tall = bar + (expanded ? HEIGHT + (room ? LYRICS_HEIGHT : 0) : 0);
-        const inside = Math.abs(point.x - (at.x + WIDTH / 2)) <= wide / 2 && point.y >= at.y && point.y < at.y + tall;
+        const inside = Math.abs(point.x - (at.x + at.width / 2)) <= wide / 2 && point.y >= at.y && point.y < at.y + tall;
         if (inside === ignoring)
             win.setIgnoreMouseEvents((ignoring = !inside));
         if (inside)
