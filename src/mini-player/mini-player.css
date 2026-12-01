@@ -109,7 +109,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 
 /* ---- The window style's smaller sizes; their widths and heights are in main/mini-player.ts. ---- */
 .player { position: relative; }
-.grip { position: absolute; top: 14px; bottom: 14px; width: 8px; cursor: ew-resize; }
+.grip { position: absolute; z-index: 1; top: 0; bottom: 0; width: 20px; cursor: ew-resize; } /* over the cover, under the controls */
+.player :is(button, input) { position: relative; z-index: 3; }
 .grip[data-edge="-1"] { left: 0; }
 .grip[data-edge="1"] { right: 0; }
 .grip::after { content: ""; position: absolute; top: 50%; left: 2px; width: 3px; height: 24px; translate: 0 -50%; border-radius: 2px; background: var(--dim); opacity: 0.3; }
@@ -159,9 +160,9 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .tiny .player::after { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / 55%); opacity: 0; pointer-events: none; transition: opacity 160ms; }
 .tiny:is(.hover, :has(:focus-visible)) .player::after { opacity: 1; }
 .tiny :is(#song, #seek, #lyrics-btn) { display: none; }
-.tiny .grip { z-index: 2; } /* over the cover */
+.tiny .grip { z-index: 2; } /* over the cover and its shade */
 .tiny .grip::after { background: #fff; box-shadow: 0 0 3px rgb(0 0 0 / 80%); opacity: 0.5; }
-.tiny :is(#max, #close, #lock, #previous, #play, #next, #volume-box) { position: absolute; z-index: 1; }
+.tiny :is(#max, #close, #lock, #previous, #play, #next, #volume-box) { position: absolute; z-index: 3; }
 .tiny :is(#max, #close, #lock, #previous, #next, #mute) { width: 28px; height: 28px; }
 .tiny :is(#max, #close) { display: grid; top: 6px; border-radius: 50%; background: rgb(0 0 0 / 45%); opacity: 0.5; }
 .tiny #max { left: 6px; }
