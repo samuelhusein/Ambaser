@@ -51,7 +51,7 @@ const SIZES = [
     { width: 240, height: 242 },
     { width: 180, height: 180 }, // the cover alone, with the controls over it under the pointer
 ];
-const LYRICS_HEIGHT = 260; // also in mini-player.css
+const LYRICS_HEIGHT = 130; // room for three lines; also in mini-player.css
 // Resizing a transparent window shows its old picture in the wrong place for a moment. So the window always
 // has room for the lyrics, and clicks go through the part not in use. Windows cuts that part off; macOS cannot,
 // so there the whole window ignores the mouse while the pointer is not on the controls.

@@ -52,14 +52,14 @@ body { margin: 0; overflow: hidden; }
 #lock[aria-pressed="true"] { color: var(--accent); }
 /* Unfolds over the lyrics, which keep their size and place, so that their lines stay still. */
 #lyrics-panel { position: relative; flex: none; height: 0; overflow: hidden; opacity: 0; transition: height 420ms cubic-bezier(0.32, 0.72, 0, 1), opacity 320ms ease; }
-.open #lyrics-panel { height: 260px; opacity: 1; }
+.open #lyrics-panel { height: 130px; opacity: 1; }
 .below #lyrics-panel { order: 1; }
 @media (prefers-reduced-motion: reduce) {
   #lyrics-panel { transition: none; }
 }
 .player { flex: none; height: 110px; display: flex; align-items: center; gap: 12px; padding: 11px; }
 /* Not draggable, so that it scrolls. */
-#lyrics { position: absolute; inset: auto 0 0; height: 260px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--dim) transparent; padding: 16px; border-bottom: 1px solid var(--line); -webkit-app-region: no-drag; user-select: text; }
+#lyrics { position: absolute; inset: auto 0 0; height: 130px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--dim) transparent; padding: 16px; border-bottom: 1px solid var(--line); -webkit-app-region: no-drag; user-select: text; }
 .below #lyrics { inset: 0 0 auto; border-top: 1px solid var(--line); border-bottom: 0; }
 #lyrics:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 18px 18px 0 0; }
 #lyrics p { min-height: 1.4em; margin: 0 0 8px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-line; }
@@ -67,13 +67,16 @@ body { margin: 0; overflow: hidden; }
 #lyrics .now { color: var(--fg); font-weight: 700; }
 /* Timed lyrics have room above and below, so that the first and last lines can be in the middle too. The
    lines not being sung are misted over, and clear while the pointer is on them, to read ahead. */
-#lyrics.synced::before, #lyrics.synced::after { content: ""; display: block; height: calc(50% - 20px); }
+#lyrics.synced::before, #lyrics.synced::after { content: ""; display: block; height: calc(50% - 10px); }
 /* Every line has the same weight: a bolder one would be wider and could wrap anew. The one being sung grows
    instead. Each line is a layer of its own, so that scrolling does not blur them all again on every frame. */
 #lyrics.synced { text-shadow: none; }
 #lyrics.synced .timed { margin-right: 6%; font-weight: 600; transform-origin: left center; will-change: transform, filter; filter: blur(1.6px); opacity: 0.65; transition: filter 600ms ease, opacity 600ms ease, color 600ms ease, scale 700ms cubic-bezier(0.32, 0.72, 0, 1); }
 #lyrics.synced .timed.now { scale: 1.05; }
-#lyrics.synced .timed.now, #lyrics.synced:is(:hover, :focus-visible) .timed { filter: none; opacity: 1; }
+/* Three show: the one being sung and one on each side. Scrolling by hand brings out the rest for a while. */
+#lyrics.synced:not(.browsing) .timed:not(.near) { opacity: 0; }
+#lyrics.synced .timed.now, #lyrics.synced:is(:hover, :focus-visible) .timed { filter: none; }
+#lyrics.synced .timed.now, #lyrics.synced:is(:hover, :focus-visible) .timed.near, #lyrics.synced.browsing .timed { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   #lyrics.synced .timed { transition: none; }
 }
@@ -114,7 +117,16 @@ button:disabled { opacity: 0.35; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); }
 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 #song { flex: 1; min-width: 0; height: auto; min-height: 38px; padding: 2px 6px; justify-items: start; text-align: left; }
-#title, #artist { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#title, #artist { max-width: 100%; overflow: hidden; white-space: nowrap; }
+:is(#title, #artist) > span { display: inline-block; }
+:is(#title, #artist).long { justify-self: stretch; text-align: left; mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+:is(.long:hover, #song:focus-visible .long) { mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 20px), transparent); }
+:is(.long:hover, #song:focus-visible .long) > span { animation: run var(--time) linear 400ms infinite; }
+:is(.long:hover, #song:focus-visible .long) > span::after { content: attr(data-text); padding-left: 32px; }
+@keyframes run { to { translate: var(--run); } }
+@media (prefers-reduced-motion: reduce) {
+  #song .long > span { animation: none !important; }
+}
 #title { font-size: 14px; font-weight: 600; }
 #artist { color: var(--dim); }
 #volume-box { flex: none; display: flex; align-items: center; gap: 4px; }
@@ -207,7 +219,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 :root:not(.island) #glow:not([hidden]) { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; scale: 1.2; filter: blur(5px) saturate(1.5); opacity: 0.35; pointer-events: none; }
 /* In the large size it keeps the height it has with the lyrics open: following the glass as that grows would
    zoom and blur the picture anew on every frame. */
-:root:not(.island, .medium, .tiny) #glow:not([hidden]) { inset: auto 0 0; height: 372px; }
+:root:not(.island, .medium, .tiny) #glow:not([hidden]) { inset: auto 0 0; height: 242px; }
 :root.below:not(.island, .medium, .tiny) #glow:not([hidden]) { inset: 0 0 auto; }
 
 /* ---- The island: black like the notch, hanging from the top of the screen. ---- */

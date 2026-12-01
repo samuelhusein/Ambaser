@@ -207,16 +207,32 @@ function scrollLyrics(top, at_once) {
 }
 for (const type of ['wheel', 'pointerdown']) lyrics.addEventListener(type, () => cancelAnimationFrame(gliding), { passive: true }); // the user's scrolling wins
 
+// The lines that show: the one being sung and its neighbours, or the first two before it starts.
+function showAround(index) {
+  timed.forEach(([, element], i) => element.classList.toggle('near', index < 0 ? i < 2 : Math.abs(i - index) < 2));
+}
+let browsing; // takes the other lines away again after scrolling by hand
+lyrics.addEventListener('wheel', () => {
+  lyrics.classList.add('browsing');
+  clearTimeout(browsing);
+  browsing = setTimeout(() => {
+    lyrics.classList.remove('browsing');
+    now = null; // scrolls back to the line being sung
+    followLyrics();
+  }, 3000);
+}, { passive: true });
+
 // Marks the line being sung and keeps it in the middle: at once with `jump`, otherwise by scrolling there.
 function followLyrics(jump = false) {
   if (lyrics.hidden || !song || timed.length === 0) return;
   const time = song.time + (song.playing ? (performance.now() - updatedAt) / 1000 : 0);
   const index = timed.findLastIndex(([start]) => start <= time);
   const line = timed[index]?.[1] ?? null;
-  if (line === now) return;
+  if (line === now) return void showAround(index);
   // The time is estimated between updates. One that is a little behind must not step back a line and forth again.
   const current = timed.findIndex(([, element]) => element === now);
   if (!jump && current > 0 && index === current - 1 && timed[current][0] - time < 1.5) return;
+  showAround(index);
   now?.classList.remove('now');
   line?.classList.add('now');
   now = line;
@@ -349,6 +365,31 @@ function tint(artwork) {
   picture.src = artwork;
 }
 
+// A title or artist too long for its place fades out on the right, and runs round like a signboard under
+// the pointer, each on its own. The text is in a span of its own, which is what moves.
+const GAP = 32; // between the end and the start coming round again; also in mini-player.css
+function measure(name) {
+  const text = name.firstElementChild;
+  if (!text) return;
+  const width = text.offsetWidth; // of the text once: the copy that follows it shows only while running
+  const running = name.matches(':hover, #song:focus-visible *');
+  if (running) return;
+  name.classList.toggle('long', name.clientWidth > 0 && width > name.clientWidth + 1);
+  name.style.setProperty('--run', `${-(width + GAP)}px`);
+  name.style.setProperty('--time', `${(width + GAP) / 40}s`); // 40px a second
+}
+function setName(name, value) {
+  if (name.dataset.text === value) return; // the same song: it keeps running
+  name.dataset.text = value;
+  const text = document.createElement('span');
+  text.textContent = text.dataset.text = value;
+  name.classList.remove('long');
+  name.replaceChildren(text);
+  measure(name);
+}
+const sized = new ResizeObserver((entries) => entries.forEach((entry) => measure(entry.target)));
+for (const id of ['title', 'artist']) sized.observe(get(id));
+
 // null: the page has no player now, for example between two pages.
 miniPlayer.onUpdate((media, theme, lyricsOn, system) => {
   sound = system;
@@ -369,8 +410,8 @@ miniPlayer.onUpdate((media, theme, lyricsOn, system) => {
     tint(artwork);
   }
   get('bar-title').textContent = media ? media.title || media.host : 'Nothing is playing';
-  get('title').textContent = media ? media.title || media.host : 'Nothing is playing';
-  get('artist').textContent = media?.artist ?? '';
+  setName(get('title'), media ? media.title || media.host : 'Nothing is playing');
+  setName(get('artist'), media?.artist ?? '');
   get('play-icon').setAttribute('d', media?.playing ? 'M8 5v14M16 5v14' : 'M8 5l11 7l-11 7z');
   play.title = play.ariaLabel = media?.playing ? 'Pause' : 'Play';
   play.disabled = !media;
