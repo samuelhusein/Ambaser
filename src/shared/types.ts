@@ -35,6 +35,7 @@ export interface BrowserState {
   update: UpdateInfo | null; // a newer version exists on GitHub
   profile: Profile | null; // the one in use; null while there is only one
   activeId: number | null;
+  isActiveSettings: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
   isActivePinned: boolean;
@@ -156,6 +157,7 @@ export interface BrowserApi {
   stopFind(): void;
   onShowFind(callback: () => void): void;
   onFindResult(callback: (current: number, total: number) => void): void;
+  openSettings(): void;
   getNetwork(): Promise<NetworkSettings>;
   // Resolves to an error message, or '' once saved and applied.
   setNetwork(settings: NetworkSettings): Promise<string>;

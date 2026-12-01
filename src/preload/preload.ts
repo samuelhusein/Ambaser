@@ -8,6 +8,7 @@ const api: BrowserApi = {
   windowAction: (action: WindowAction) => ipcRenderer.send('window:action', action),
   newTab: (url?: string) => ipcRenderer.send('tab:new', typeof url === 'string' ? url : undefined),
   closeTab: (id: number) => ipcRenderer.send('tab:close', id),
+  openSettings: () => ipcRenderer.send('settings:open'),
   dropTab: (id: number, drop: TabDrop) => ipcRenderer.send('tab:drop', id, drop),
   previewTab: (id: number) => ipcRenderer.invoke('tab:preview', String(id)),
   home: () => ipcRenderer.send('nav:home'),

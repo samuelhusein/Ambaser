@@ -310,6 +310,7 @@ function tabElement(tab: TabState, active: boolean): HTMLDivElement {
   row.addEventListener('dragend', clearDropMarks);
   dropTarget(row, (event) => overTab(tab, row, event));
   row.addEventListener('click', () => {
+    if (tab.id === settingsTab) return void openSettings(); // its panel may have been closed by something else
     closePanel();
     api.activateTab(tab.id);
   });
@@ -342,6 +343,7 @@ function tabElement(tab: TabState, active: boolean): HTMLDivElement {
 
 let groups: GroupState[] = [];
 let activeId: number | null = null;
+let settingsTab: number | null = null; // the tab in front, when it is the settings tab
 let edited = false; // the user has typed in the address bar
 let editing: number | null = null; // id of the group open in the editor
 const chips = new Map<number, HTMLButtonElement>();
@@ -586,6 +588,12 @@ function render(state: BrowserState): void {
   groups = state.groups;
   if (activeId !== state.activeId) closeFind(); // the search belongs to the tab being left
   activeId = state.activeId;
+  const nowSettings = state.isActiveSettings ? state.activeId : null;
+  if (nowSettings !== settingsTab) {
+    settingsTab = nowSettings;
+    if (settingsTab !== null) void openSettings();
+    else if (!el.settings.hidden) closePanel();
+  }
   el.tabs.replaceChildren(...tabStrip({ ...state, tabs: shown }));
   if (hoverId !== null && (hoverId === state.activeId || !state.tabs.some((t) => t.id === hoverId))) hidePreview();
   if (editing !== null && !groups.some((g) => g.id === editing)) closeEditor();
@@ -1014,8 +1022,11 @@ const panelOpen = (): boolean => !el.panel.hidden || !el.settings.hidden;
 // The user closed the panel to get back to the tab, so the keyboard goes back there too.
 function dismissPanel(): void {
   if (!panelOpen()) return;
+  // Closing the settings closes their tab; main then picks the tab to show.
+  const done = el.settings.hidden ? null : settingsTab;
   closePanel();
-  api.focusPage();
+  if (done !== null) api.closeTab(done);
+  else api.focusPage();
 }
 
 // Closes whichever full-window panel is open: history or settings.
@@ -1218,6 +1229,7 @@ function showStatus(message: string, error = false): void {
 
 async function openSettings(): Promise<void> {
   const saved = await api.getNetwork();
+  if (settingsTab === null) return; // another tab came to the front meanwhile
   closePanel();
   closeEditor();
   hidePreview();
@@ -1235,7 +1247,11 @@ async function openSettings(): Promise<void> {
   el.proxyMode.focus();
 }
 
-el.settingsButton.addEventListener('click', () => (el.settings.hidden ? void openSettings() : dismissPanel()));
+el.settingsButton.addEventListener('click', () => {
+  if (!el.settings.hidden) dismissPanel();
+  else if (settingsTab !== null) void openSettings();
+  else api.openSettings();
+});
 el.settingsClose.addEventListener('click', dismissPanel);
 el.settingsForm.addEventListener('change', () => {
   enableFields();
