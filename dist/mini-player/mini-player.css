@@ -68,7 +68,11 @@ body { margin: 0; overflow: hidden; }
 /* Timed lyrics have room above and below, so that the first and last lines can be in the middle too. The
    lines not being sung are misted over, and clear while the pointer is on them, to read ahead. */
 #lyrics.synced::before, #lyrics.synced::after { content: ""; display: block; height: calc(50% - 20px); }
-#lyrics.synced .timed { filter: blur(1.6px); opacity: 0.65; transition: filter 400ms ease, opacity 400ms ease; }
+/* Every line has the same weight: a bolder one would be wider and could wrap anew. The one being sung grows
+   instead. Each line is a layer of its own, so that scrolling does not blur them all again on every frame. */
+#lyrics.synced { text-shadow: none; }
+#lyrics.synced .timed { margin-right: 6%; font-weight: 600; transform-origin: left center; will-change: transform, filter; filter: blur(1.6px); opacity: 0.65; transition: filter 600ms ease, opacity 600ms ease, color 600ms ease, scale 700ms cubic-bezier(0.32, 0.72, 0, 1); }
+#lyrics.synced .timed.now { scale: 1.05; }
 #lyrics.synced .timed.now, #lyrics.synced:is(:hover, :focus-visible) .timed { filter: none; opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   #lyrics.synced .timed { transition: none; }

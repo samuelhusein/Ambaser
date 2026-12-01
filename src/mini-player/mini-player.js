@@ -189,21 +189,43 @@ async function updateLyrics(on) {
   } else showState('none', lines ? 'No lyrics found' : 'Lyrics could not be loaded');
 }
 
+// The browser's smooth scrolling is short and abrupt, so the list is moved here, easing in and out.
+let gliding = 0;
+function scrollLyrics(top, at_once) {
+  cancelAnimationFrame(gliding);
+  const from = lyrics.scrollTop;
+  const to = Math.max(0, Math.min(top, lyrics.scrollHeight - lyrics.clientHeight));
+  if (at_once) return void (lyrics.scrollTop = to);
+  const began = performance.now();
+  const step = (time) => {
+    const done = Math.min(Math.max((time - began) / 700, 0), 1);
+    const eased = done < 0.5 ? 4 * done ** 3 : 1 - (2 - 2 * done) ** 3 / 2;
+    lyrics.scrollTop = from + (to - from) * eased;
+    if (done < 1) gliding = requestAnimationFrame(step);
+  };
+  gliding = requestAnimationFrame(step);
+}
+for (const type of ['wheel', 'pointerdown']) lyrics.addEventListener(type, () => cancelAnimationFrame(gliding), { passive: true }); // the user's scrolling wins
+
 // Marks the line being sung and keeps it in the middle: at once with `jump`, otherwise by scrolling there.
 function followLyrics(jump = false) {
   if (lyrics.hidden || !song || timed.length === 0) return;
   const time = song.time + (song.playing ? (performance.now() - updatedAt) / 1000 : 0);
-  const line = timed.findLast(([start]) => start <= time)?.[1] ?? null;
+  const index = timed.findLastIndex(([start]) => start <= time);
+  const line = timed[index]?.[1] ?? null;
   if (line === now) return;
+  // The time is estimated between updates. One that is a little behind must not step back a line and forth again.
+  const current = timed.findIndex(([, element]) => element === now);
+  if (!jump && current > 0 && index === current - 1 && timed[current][0] - time < 1.5) return;
   now?.classList.remove('now');
   line?.classList.add('now');
   now = line;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Before the first line is sung, as after seeking back, that line waits in the middle: the top of the list.
   const top = line ? line.offsetTop - (lyrics.clientHeight - line.offsetHeight) / 2 : 0;
-  lyrics.scrollTo({ top, behavior: calm || jump ? 'instant' : 'smooth' });
+  scrollLyrics(top, calm || jump);
 }
-setInterval(() => followLyrics(), 250);
+setInterval(() => followLyrics(), 100); // close to when the line starts
 
 lyricsButton.addEventListener('click', () => {
   wanted = !unfolded;
