@@ -522,8 +522,10 @@ function createTab(w: Win, url: string, groupId: number | null = null, settings 
     if (w.win.isDestroyed()) return; // a closing window hides its pages after it is gone
     autoPictureInPicture(wc, hidden === true && w.activeTab === tab);
     // Our own full-height panels hide the page's view too, but then the browser is still in sight. (A
-    // minimized window has no height, so layout() takes any panel for a full-height one.)
-    if (w.activeTab === tab) void autoMiniPlayer(w, hidden === true && (w.win.isMinimized() || tab.view.getVisible()));
+    // minimized window has no height, so layout() takes any panel for a full-height one.) Only the island also
+    // comes when the browser is just covered; the window style waits for a minimize.
+    const covered = IS_MAC && store.miniIsland() && tab.view.getVisible();
+    if (w.activeTab === tab) void autoMiniPlayer(w, hidden === true && (w.win.isMinimized() || covered));
   });
   wc.ipc.on('pip:back', () => showTab(w, tab));
   wc.on('found-in-page', (_event, result) => {
@@ -628,7 +630,8 @@ function openMini(w: Win, tab: Tab, auto: boolean): void {
   openMiniPlayer(w.win, tab.view.webContents, player, auto);
 }
 
-// While the browser is out of sight, playing Spotify gets the mini player, also from behind another tab.
+// While the browser is minimized (or covered, for the island), playing Spotify gets the mini player, also from
+// behind another tab.
 async function autoMiniPlayer(w: Win, away: boolean): Promise<void> {
   w.away = away;
   if (!away) return closeAutoMiniPlayer(w.win);
