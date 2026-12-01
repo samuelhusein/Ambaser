@@ -64,7 +64,7 @@ body { margin: 0; overflow: hidden; }
 #lyrics:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 18px 18px 0 0; }
 #lyrics p { min-height: 1.4em; margin: 0 0 8px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-line; }
 #lyrics .timed { color: var(--dim); }
-#lyrics .now { color: var(--fg); font-weight: 700; }
+#lyrics .now { color: var(--accent); font-weight: 700; }
 /* Timed lyrics have room above and below, so that the first and last lines can be in the middle too. The
    lines not being sung are misted over, and clear while the pointer is on them, to read ahead. */
 #lyrics.synced::before, #lyrics.synced::after { content: ""; display: block; height: calc(50% - 10px); }
