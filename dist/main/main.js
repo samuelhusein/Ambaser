@@ -668,12 +668,19 @@ async function autoMiniPlayer(w, away) {
     w.away = away;
     if (!away)
         return (0, mini_player_1.closeAutoMiniPlayer)(w.win);
-    for (const tab of w.tabs.filter((t) => t.media && !t.sleeping && hostOf(t.url) === 'open.spotify.com')) {
-        const media = await mediaOf(tab).catch(() => null);
-        if (!w.away || (0, mini_player_1.hasMiniPlayer)())
-            return; // back already, or one is open
-        if (media?.playing && w.tabs.includes(tab))
-            return openMini(w, tab, true);
+    // Asked a few times: a busy page may not answer at once, and between two songs nothing plays for a moment.
+    for (let attempt = 0; attempt < 3; attempt++) {
+        if (attempt)
+            await new Promise((resolve) => setTimeout(resolve, 700));
+        for (const tab of w.tabs.filter((t) => t.media && !t.sleeping && hostOf(t.url) === 'open.spotify.com')) {
+            const media = await mediaOf(tab).catch(() => null);
+            if (!w.away || w.win.isDestroyed() || (0, mini_player_1.hasMiniPlayer)())
+                return; // back already, or one is open
+            if (media?.playing && w.tabs.includes(tab))
+                return openMini(w, tab, true);
+        }
+        if (!w.away)
+            return;
     }
 }
 // Brings the browser back to this tab, from picture-in-picture or the mini player.
@@ -1196,6 +1203,10 @@ function createWindow(incognito = false, saved = []) {
     win.contentView.addChildView(chrome);
     layout(w);
     win.on('resize', () => layout(w));
+    // Besides what the page in front reports: one already hidden, behind the settings or history panel, says
+    // nothing more when the window is minimized.
+    win.on('minimize', () => void autoMiniPlayer(w, true));
+    win.on('restore', () => void autoMiniPlayer(w, false));
     // Windows, without the title bar: after a minimize the views stay hidden and the window comes back blank.
     // Hiding them first makes layout() show them again for real.
     win.on('restore', () => {

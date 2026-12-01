@@ -182,7 +182,15 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
   let left = 0; // when the pointer left the open island
   const hover = (): void => {
     if (win.isDestroyed()) return;
-    const at = win.getBounds();
+    // macOS can push it below the menu bar, or leave it behind when the screens change, so it is put back.
+    const screenNow = screen.getAllDisplays().find((each) => each.id === display.id) ?? screen.getPrimaryDisplay();
+    const homeX = Math.round(screenNow.bounds.x + (screenNow.bounds.width - windowWidth) / 2);
+    let at = win.getBounds();
+    if (at.x !== homeX || at.y !== screenNow.bounds.y) {
+      win.setAlwaysOnTop(true, 'status');
+      win.setPosition(homeX, screenNow.bounds.y);
+      at = win.getBounds();
+    }
     const point = screen.getCursorScreenPoint();
     const wide = expanded ? WIDTH : ISLAND_WIDTH;
     const tall = bar + (expanded ? HEIGHT + (room ? LYRICS_HEIGHT : 0) : 0);
