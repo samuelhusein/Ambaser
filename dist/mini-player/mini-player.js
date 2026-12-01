@@ -139,6 +139,7 @@ function showLines(lines, message) {
     if (line.time !== null) timed.push([line.time, row]);
     return row;
   });
+  lyrics.classList.toggle('synced', timed.length > 0); // starts in the middle, with the lines around it misted
   lyrics.replaceChildren(...(rows.length ? [...rows, paragraph('Lyrics from LRCLIB', 'source')] : [paragraph(message)]));
   lyrics.scrollTop = 0;
   followLyrics();
@@ -198,7 +199,9 @@ function followLyrics(jump = false) {
   line?.classList.add('now');
   now = line;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (line) lyrics.scrollTo({ top: line.offsetTop - (lyrics.clientHeight - line.offsetHeight) / 2, behavior: calm || jump ? 'instant' : 'smooth' });
+  // Before the first line is sung, as after seeking back, that line waits in the middle: the top of the list.
+  const top = line ? line.offsetTop - (lyrics.clientHeight - line.offsetHeight) / 2 : 0;
+  lyrics.scrollTo({ top, behavior: calm || jump ? 'instant' : 'smooth' });
 }
 setInterval(() => followLyrics(), 250);
 
