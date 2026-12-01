@@ -144,6 +144,8 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
   if (island) {
     win.setAlwaysOnTop(true, 'status'); // above the menu bar
     win.setPosition(islandX, display.bounds.y); // not pushed below it
+  } else {
+    win.setAlwaysOnTop(true, 'screen-saver'); // above every other window, other apps' full-screen ones too
   }
   const wc = win.webContents;
   wc.setIgnoreMenuShortcuts(true); // Ctrl+W and the like would act on a browser window behind it
@@ -363,7 +365,14 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
     else win.show();
     if (island) wc.send('mini:enter'); // it drops in once there is a window to see it in
   }));
-  const timer = setInterval(() => void refresh(), 1000);
+  const timer = setInterval(() => {
+    void refresh();
+    // Windows lets another window take the top (the taskbar, a full-screen video), so it is put back.
+    if (process.platform === 'win32' && !island && !win.isDestroyed() && win.isVisible()) {
+      win.setAlwaysOnTop(true, 'screen-saver');
+      win.moveTop();
+    }
+  }, 1000);
 
   const close = (): void => win.destroy();
   page.once('destroyed', close);
