@@ -251,6 +251,12 @@ lyricsButton.addEventListener('click', () => {
 // The window style: dragged by any part that is not a control, unless locked there.
 const query = new URLSearchParams(location.search);
 const glass = document.querySelector('.glass');
+let held = false; // dragged or resized: only then is there a release to tell of
+function release() {
+  if (!held) return;
+  held = false;
+  miniPlayer.drag(false); // ends a resize too
+}
 const lockButton = get('lock');
 function showLock(locked) {
   page.toggle('locked', locked);
@@ -264,23 +270,25 @@ lockButton.addEventListener('click', async () => showLock(await miniPlayer.lock(
 glass.addEventListener('pointerdown', (event) => {
   if (event.button !== 0 || query.has('island') || event.target.closest('button, input, .grip, #lyrics')) return;
   glass.setPointerCapture(event.pointerId); // the release arrives even outside the window
+  held = true;
   miniPlayer.drag(true);
 });
-glass.addEventListener('lostpointercapture', () => miniPlayer.drag(false));
+glass.addEventListener('lostpointercapture', release);
 // Resized by its side edges, in steps; mini-player.css lays out each size.
 for (const grip of document.querySelectorAll('.grip')) {
   grip.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
     grip.setPointerCapture(event.pointerId);
+    held = true;
     miniPlayer.resize(Number(grip.dataset.edge));
   });
-  grip.addEventListener('lostpointercapture', () => miniPlayer.resize(0));
+  grip.addEventListener('lostpointercapture', release);
 }
 // The release ends a drag or a resize. Losing the capture alone is not relied on: it may never come, for
 // example when what held it has just been laid out elsewhere.
-for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => miniPlayer.drag(false), true);
+for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, release, true);
 document.addEventListener('pointermove', (event) => {
-  if (event.buttons === 0) miniPlayer.drag(false);
+  if (event.buttons === 0) release();
 });
 
 // A change of size, in step with main/mini-player.ts.

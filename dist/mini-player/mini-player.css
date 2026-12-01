@@ -216,7 +216,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 }
 
 /* The window style: the cover, zoomed and blurred, shows faintly through the glass. */
-:root:not(.island) #glow:not([hidden]) { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; scale: 1.2; filter: blur(5px) saturate(1.5); opacity: 0.35; pointer-events: none; }
+:root:not(.island) #glow:not([hidden]) { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; scale: 1.2; filter: blur(9px) saturate(1.3); opacity: 0.22; pointer-events: none; }
 /* In the large size it keeps the height it has with the lyrics open: following the glass as that grows would
    zoom and blur the picture anew on every frame. */
 :root:not(.island, .medium, .tiny) #glow:not([hidden]) { inset: auto 0 0; height: 242px; }
@@ -232,7 +232,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 #bar-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: center; font-size: 12px; }
 /* The cover shows faintly, as in the window style, with a size of its own so that it stays still while the
    island changes. It fades out towards the top, which stays as black as the curves beside it and the notch. */
-.island #glow:not([hidden]) { display: block; position: absolute; top: 0; left: 50%; translate: -50%; width: 440px; height: 372px; object-fit: cover; scale: 1.2; filter: blur(5px) saturate(1.5); opacity: 0.35; pointer-events: none; mask-image: linear-gradient(transparent 36px, black 80px); }
+.island #glow:not([hidden]) { display: block; position: absolute; top: 0; left: 50%; translate: -50%; width: 440px; height: 372px; object-fit: cover; scale: 1.2; filter: blur(9px) saturate(1.3); opacity: 0.22; pointer-events: none; mask-image: linear-gradient(transparent 36px, black 80px); }
 .notch:not(.expanded) #glow:not([hidden]) { opacity: 0; }
 .island #bar, .island .player { position: relative; }
 /* The notch hides the middle. */

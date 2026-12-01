@@ -4,7 +4,7 @@ import { BrowserWindow, Point, Rectangle, screen, Session, WebContents } from 'e
 import * as path from 'path';
 import { pickLyrics } from '../shared/lyrics';
 import { store } from './store';
-import { readSound, setSystemMuted, setSystemVolume } from './system-volume';
+import { readSound, setSystemMuted, setSystemVolume, SystemSound } from './system-volume';
 import type { LyricLine, MediaInfo } from '../shared/types';
 
 const WIDTH = 440;
@@ -24,6 +24,9 @@ const CUT = process.platform !== 'darwin';
 const SHRINK_MS = 170; // before the window changes size; mini-player.js animates for as long
 const GROW_MS = 380; // after it; also in mini-player.js
 const GLIDE_MS = 300; // a dropped player going to its corner
+// Reading the computer's volume starts a process, so it is read often only while the pointer is on the player.
+const SOUND_MS = 1000;
+const SOUND_IDLE_MS = 5000;
 const STEP = 60; // an edge pulled this far changes the size by one
 const MARGIN = 24; // between a player in a corner and the edges
 const FLICK = 40; // dragged this far one way, the player goes to the corner on that side
@@ -148,8 +151,16 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
   wc.on('will-navigate', (event) => event.preventDefault());
 
   let media: MediaInfo | null = null;
+  let sound: SystemSound | null = null;
+  let soundAt = 0; // when it was last read; 0 reads it at once
+  let expanded = false; // the island is open
+  let over = false; // the pointer is on the window style
   const refresh = async (): Promise<void> => {
-    const [state, sound] = await Promise.all([player.state().catch(() => null), readSound()]);
+    // A little early, so that a timer firing a moment sooner than the interval does not skip a turn.
+    const due = Date.now() - soundAt >= (over || expanded ? SOUND_MS : SOUND_IDLE_MS) - 100;
+    if (due) soundAt = Date.now();
+    const [state, read] = await Promise.all([player.state().catch(() => null), due ? readSound() : null]);
+    if (due) sound = read;
     media = state;
     if (!win.isDestroyed()) wc.send('mini:update', media, store.appearance().theme, store.lyrics(), sound); // settings changed meanwhile show too
   };
@@ -158,10 +169,19 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
     setTimeout(() => void refresh(), 300); // the page needs a moment to act on it
   });
   wc.ipc.on('mini:volume', (_event, value) => {
-    if (typeof value === 'number' && Number.isFinite(value)) void setSystemVolume(value);
+    if (typeof value !== 'number' || !Number.isFinite(value)) return;
+    if (sound) sound = { volume: Math.min(Math.max(value, 0), 1), muted: false }; // not the old one until the next read
+    void setSystemVolume(value);
   });
-  wc.ipc.on('mini:mute', (_event, muted) => void setSystemMuted(muted === true).then(refresh));
+  wc.ipc.on('mini:mute', (_event, muted) => {
+    if (sound) sound = { ...sound, muted: muted === true };
+    void setSystemMuted(muted === true).then(refresh);
+  });
   wc.ipc.on('mini:show-tab', () => player.showTab());
+  const readSoundNow = (): void => {
+    soundAt = 0;
+    void refresh();
+  };
   const lyricsAllowed = page.session.isPersistent(); // never from an incognito window
   wc.ipc.handle('mini:lyrics', () => (lyricsAllowed && store.lyrics() ? fetchLyrics(page.session, media) : []));
   // The room for the lyrics is above the controls, or below them near the top of the screen. The controls
@@ -178,7 +198,6 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
     if (ignore !== ignoring) win.setIgnoreMouseEvents((ignoring = ignore));
   };
   // The island opens while the pointer is on it, and closes a moment after it has left.
-  let expanded = false;
   let left = 0; // when the pointer left the open island
   const hover = (): void => {
     if (win.isDestroyed()) return;
@@ -199,7 +218,10 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
     if (inside) left = 0;
     else left ||= Date.now();
     const next = inside || (expanded && Date.now() - left < 400);
-    if (next !== expanded) wc.send('mini:expand', (expanded = next));
+    if (next !== expanded) {
+      wc.send('mini:expand', (expanded = next));
+      if (next) readSoundNow();
+    }
   };
   // Puts the controls at a place on the screen, with the room for the lyrics on the side that has space.
   const place = (spot: Point): void => {
@@ -318,7 +340,6 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
   const pointer = CUT ? undefined : setInterval(island ? hover : clickThrough, 50);
   if (island) win.setIgnoreMouseEvents((ignoring = true));
   // The cover-only size shows its controls under the pointer. Asked here: a window without focus may not hear it.
-  let over = false;
   const watch = island
     ? undefined
     : setInterval(() => {
@@ -326,7 +347,9 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
         const at = { ...controls(), ...size };
         const point = screen.getCursorScreenPoint();
         const inside = point.x >= at.x && point.x < at.x + at.width && point.y >= at.y && point.y < at.y + at.height;
-        if (inside !== over) wc.send('mini:hover', (over = inside));
+        if (inside === over) return;
+        wc.send('mini:hover', (over = inside));
+        if (inside) readSoundNow();
       }, 100);
   if (!island) place(spot);
   wc.once('did-finish-load', () => {
