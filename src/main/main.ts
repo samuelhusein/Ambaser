@@ -519,6 +519,7 @@ function createTab(w: Win, url: string, groupId: number | null = null, settings 
 
   // Switching tabs also hides a page; only the tab still on screen means the browser itself went away.
   wc.ipc.on('page:visibility', (_event, hidden) => {
+    if (w.win.isDestroyed()) return; // a closing window hides its pages after it is gone
     autoPictureInPicture(wc, hidden === true && w.activeTab === tab);
     // Our own full-height panels hide the page's view too, but then the browser is still in sight. (A
     // minimized window has no height, so layout() takes any panel for a full-height one.)
