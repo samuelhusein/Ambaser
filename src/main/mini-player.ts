@@ -24,7 +24,7 @@ const CUT = process.platform !== 'darwin';
 const SHRINK_MS = 170; // before the window changes size; mini-player.js animates for as long
 const GROW_MS = 380; // after it; also in mini-player.js
 const GLIDE_MS = 300; // a dropped player going to its corner
-// Reading the computer's volume starts a process, so it is read often only while the pointer is on the player.
+// Reading the computer's volume asks another process, so it is read often only while the pointer is on the player.
 const SOUND_MS = 1000;
 const SOUND_IDLE_MS = 5000;
 const STEP = 60; // an edge pulled this far changes the size by one

@@ -12,7 +12,7 @@ for (const slider of [seek, volume]) {
   slider.addEventListener('change', () => (dragging = null));
 }
 seek.addEventListener('change', () => miniPlayer.command('seekto', Number(seek.value)));
-// The computer's volume where it is known (macOS), otherwise the player's own.
+// The computer's volume where it is known (macOS, Windows), otherwise the player's own.
 let sound = null;
 let muted = false;
 let loud = 1; // the player's volume before it was muted
