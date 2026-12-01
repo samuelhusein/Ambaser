@@ -10,13 +10,17 @@
   <div class="glass">
   <img id="glow" alt="" hidden>
   <div id="bar" aria-hidden="true"><img id="bar-art" alt="" hidden><span id="bar-title"></span><span class="bars"><i></i><i></i><i></i><i></i></span></div>
-  <div id="lyrics-panel"><div id="lyrics" tabindex="0" role="region" aria-label="Lyrics" hidden></div></div>
+  <div id="lyrics-panel"><button id="back" aria-label="Back to the player"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7l7 7"/></svg>Back</button><div id="lyrics" tabindex="0" role="region" aria-label="Lyrics" hidden></div></div>
   <div class="player">
+  <div class="grip" data-edge="-1" title="Drag to resize" aria-hidden="true"></div>
+  <div class="grip" data-edge="1" title="Drag to resize" aria-hidden="true"></div>
   <div class="disc"><div class="record"><img id="art" alt="" hidden></div></div>
   <div class="main">
     <div class="top">
       <button id="song" title="Go to this tab"><span id="title"></span><span id="artist"></span></button>
       <button id="lyrics-btn" aria-label="Lyrics" aria-pressed="false" disabled hidden><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h13"/></svg></button>
+      <button id="lock" aria-label="Lock position" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M6 11h12v9H6z"/><path id="shackle" d=""/></svg></button>
+      <button id="max" title="Open Ambaser" aria-label="Open Ambaser"><svg viewBox="0 0 24 24"><path d="M14 5h5v5M19 5l-6 6M10 19H5v-5M5 19l6-6"/></svg></button>
       <button id="close" title="Close" aria-label="Close mini player"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div class="controls">
@@ -24,7 +28,7 @@
       <button id="play"><svg viewBox="0 0 24 24"><path id="play-icon" d=""/></svg></button>
       <button id="next" title="Next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 5l9 7l-9 7z"/></svg></button>
       <input id="seek" type="range" min="0" step="any" aria-label="Position">
-      <label id="volume-box" title="Volume"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4.5 4.5 0 0 1 0 6"/></svg><input id="volume" type="range" min="0" max="1" step="0.01" aria-label="Volume"></label>
+      <div id="volume-box"><button id="mute" title="Mute" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="waves" d=""/></svg></button><input id="volume" type="range" min="0" max="1" step="0.01" aria-label="Volume"></div>
     </div>
   </div>
   </div>

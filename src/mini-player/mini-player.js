@@ -12,22 +12,68 @@ for (const slider of [seek, volume]) {
   slider.addEventListener('change', () => (dragging = null));
 }
 seek.addEventListener('change', () => miniPlayer.command('seekto', Number(seek.value)));
-volume.addEventListener('input', () => miniPlayer.command('volume', Number(volume.value))); // heard while dragging
+// The computer's volume where it is known (macOS), otherwise the player's own.
+let sound = null;
+let muted = false;
+let loud = 1; // the player's volume before it was muted
+function showVolume(level, off) {
+  muted = off || level === 0;
+  if (dragging !== volume) volume.value = String(muted ? 0 : level);
+  get('waves').setAttribute('d', muted ? 'M16.5 9.5l5 5M21.5 9.5l-5 5' : 'M16.5 9a4.5 4.5 0 0 1 0 6');
+  const button = get('mute');
+  button.ariaPressed = String(muted);
+  button.title = button.ariaLabel = muted ? 'Unmute' : 'Mute';
+}
+function setVolume(level) {
+  if (sound) miniPlayer.setVolume(level);
+  else miniPlayer.command('volume', level);
+}
+volume.addEventListener('input', () => {
+  setVolume(Number(volume.value)); // heard while dragging
+  showVolume(Number(volume.value), false);
+});
+get('mute').addEventListener('click', () => {
+  if (sound) {
+    // At zero without being muted there is nothing to unmute, so it is turned up.
+    if (muted && sound.volume === 0) setVolume((sound.volume = 0.5));
+    else miniPlayer.setMuted((sound.muted = !muted));
+    return showVolume(sound.volume, sound.muted);
+  }
+  if (!muted) loud = Number(volume.value);
+  const level = muted ? loud || 1 : 0;
+  setVolume(level);
+  showVolume(level, false);
+});
 play.addEventListener('click', () => miniPlayer.command('playpause'));
 get('previous').addEventListener('click', () => miniPlayer.command('previoustrack'));
 get('next').addEventListener('click', () => miniPlayer.command('nexttrack'));
 get('song').addEventListener('click', () => miniPlayer.showTab());
-// The island slides back up before it goes.
-function close() {
+// Closing it also pauses the song. The island slides back up before it goes.
+// Not named close: that would replace window.close, which it ends with.
+let closing = false;
+function dismiss() {
+  if (closing) return; // a second press must not start the song again
+  closing = true;
+  if (song?.playing) miniPlayer.command('playpause');
   const classes = document.documentElement.classList;
   if (!classes.contains('island') || matchMedia('(prefers-reduced-motion: reduce)').matches) return window.close();
   classes.remove('ready', 'expanded');
   classes.add('leaving');
   setTimeout(() => window.close(), 260); // the length of the way out in mini-player.css
 }
-get('close').addEventListener('click', close);
+get('close').addEventListener('click', dismiss);
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') close();
+  if (event.key === 'Escape') dismiss();
+});
+// Space plays and pauses, whichever control was used last: a focused button must not take it (Enter still
+// presses it).
+document.addEventListener('keydown', (event) => {
+  if (event.code !== 'Space') return;
+  event.preventDefault();
+  if (!event.repeat && !play.disabled) miniPlayer.command('playpause');
+});
+document.addEventListener('keyup', (event) => {
+  if (event.code === 'Space') event.preventDefault(); // a button is pressed when Space comes up
 });
 art.addEventListener('error', () => (art.hidden = true));
 
@@ -53,7 +99,7 @@ let timed = []; // [time, element]
 let now = null;
 let unfolded = false; // the lyrics are open, or opening
 let folding; // takes their room away once they have closed
-const FOLD_MS = 320; // a little more than the transition in mini-player.css
+const FOLD_MS = 440; // a little more than the transition in mini-player.css
 
 const page = document.documentElement.classList;
 miniPlayer.onSide((above) => page.toggle('below', !above));
@@ -70,7 +116,7 @@ async function unfold(open) {
     }, FOLD_MS);
     return;
   }
-  await miniPlayer.lyricsRoom(true);
+  await miniPlayer.lyricsRoom(!page.contains('medium')); // there they take the player's place instead
   if (!unfolded) return; // closed again meanwhile
   lyrics.hidden = false;
   now?.classList.remove('now');
@@ -161,8 +207,75 @@ lyricsButton.addEventListener('click', () => {
   showState(state, lyricsButton.title);
 });
 
-// The island: a bar at the top of the screen that opens into the player under the pointer.
+// The window style: dragged by any part that is not a control, unless locked there.
 const query = new URLSearchParams(location.search);
+const glass = document.querySelector('.glass');
+const lockButton = get('lock');
+function showLock(locked) {
+  page.toggle('locked', locked);
+  lockButton.ariaPressed = String(locked);
+  lockButton.title = locked ? 'Position is locked (click to unlock)' : 'Lock position';
+  get('shackle').setAttribute('d', locked ? 'M8.5 11V8a3.5 3.5 0 0 1 7 0v3' : 'M8.5 11V8a3.5 3.5 0 0 1 6.8-1.2'); // open or shut
+}
+lockButton.hidden = query.has('island'); // the island is always in its place
+showLock(query.has('locked'));
+lockButton.addEventListener('click', async () => showLock(await miniPlayer.lock()));
+glass.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || query.has('island') || event.target.closest('button, input, .grip, #lyrics')) return;
+  glass.setPointerCapture(event.pointerId); // the release arrives even outside the window
+  miniPlayer.drag(true);
+});
+glass.addEventListener('lostpointercapture', () => miniPlayer.drag(false));
+// Resized by its side edges, in steps; mini-player.css lays out each size.
+for (const grip of document.querySelectorAll('.grip')) {
+  grip.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    grip.setPointerCapture(event.pointerId);
+    miniPlayer.resize(Number(grip.dataset.edge));
+  });
+  grip.addEventListener('lostpointercapture', () => miniPlayer.resize(0));
+}
+// The release ends a drag or a resize. Losing the capture alone is not relied on: it may never come, for
+// example when what held it has just been laid out elsewhere.
+for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => miniPlayer.drag(false), true);
+document.addEventListener('pointermove', (event) => {
+  if (event.buttons === 0) miniPlayer.drag(false);
+});
+
+// A change of size, in step with main/mini-player.ts.
+let morph = [];
+miniPlayer.onMorph((after, origin, [x, y]) => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const running of morph) running.cancel();
+  glass.style.transformOrigin = origin;
+  const small = { transform: `scale(${x}, ${y})` };
+  const contents = [...glass.children];
+  // One keyframe: the other end is whatever the element looks like by itself.
+  morph = after
+    ? [
+        glass.animate([small, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }),
+        ...contents.map((e) => e.animate([{ opacity: 0, offset: 0 }], { duration: 300, delay: 60, fill: 'backwards', easing: 'ease-out' })),
+      ]
+    : [
+        glass.animate([{ transform: 'none' }, small], { duration: 170, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' }),
+        ...contents.map((e) => e.animate([{ opacity: 0, offset: 1 }], { duration: 130, fill: 'forwards' })),
+      ];
+});
+miniPlayer.onHover((over) => page.toggle('hover', over));
+get('max').addEventListener('click', () => miniPlayer.showTab()); // brings Ambaser up at this song's tab
+get('back').addEventListener('click', () => {
+  wanted = false;
+  showState(state, lyricsButton.title);
+});
+miniPlayer.onSize((size) => {
+  // Open lyrics need room of their own only where they do not take the player's place.
+  if (unfolded && size !== 2 && page.contains('medium') !== (size === 1)) void miniPlayer.lyricsRoom(size !== 1);
+  page.toggle('medium', size === 1);
+  page.toggle('tiny', size === 2);
+  if (size === 2 && wanted) lyricsButton.click(); // too narrow to read them in
+});
+
+// The island: a bar at the top of the screen that opens into the player under the pointer.
 const barArt = get('bar-art');
 barArt.addEventListener('error', () => (barArt.hidden = true));
 if (query.has('island')) {
@@ -174,16 +287,16 @@ if (query.has('island')) {
   miniPlayer.onExpand((expanded) => page.toggle('expanded', expanded));
 }
 
-// The island takes the cover's colour: the cover itself, blurred, as a glow, and one colour of it for the
-// equalizer. Reading the colour needs the picture's server to allow it; without that the theme's stays.
+// Both styles have the cover itself behind them, blurred, as a glow. The island also takes one colour of it for
+// the equalizer. Reading the colour needs the picture's server to allow it; without that the theme's stays.
 const glow = get('glow');
 glow.addEventListener('error', () => (glow.hidden = true));
 function tint(artwork) {
   const root = document.documentElement;
-  if (!root.classList.contains('island')) return;
   glow.hidden = !artwork;
   if (artwork) glow.src = artwork;
   else glow.removeAttribute('src');
+  if (!root.classList.contains('island')) return;
   root.style.removeProperty('--accent'); // back to the theme's;
   if (!artwork) return;
   const picture = new Image();
@@ -212,7 +325,8 @@ function tint(artwork) {
 }
 
 // null: the page has no player now, for example between two pages.
-miniPlayer.onUpdate((media, theme, lyricsOn) => {
+miniPlayer.onUpdate((media, theme, lyricsOn, system) => {
+  sound = system;
   document.documentElement.dataset.theme = theme;
   song = media;
   updatedAt = performance.now();
@@ -242,6 +356,6 @@ miniPlayer.onUpdate((media, theme, lyricsOn) => {
   seek.max = String(media?.duration || 1);
   if (dragging !== seek) seek.value = String(media?.time ?? 0);
   seek.title = media?.duration ? `${clock(media.time)} / ${clock(media.duration)}` : '';
-  get('volume-box').hidden = typeof media?.volume !== 'number';
-  if (dragging !== volume) volume.value = String(media?.volume ?? 0);
+  get('volume-box').hidden = !sound && typeof media?.volume !== 'number';
+  if (dragging !== volume) showVolume(sound?.volume ?? media?.volume ?? 0, sound?.muted ?? false);
 });

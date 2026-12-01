@@ -1,21 +1,54 @@
 // A small window that stays on top and controls one tab's player. Spotify and other audio players have no
 // video for picture-in-picture, and Electron cannot open the pages' own mini players (Document Picture-in-Picture).
-import { BrowserWindow, screen, Session, WebContents } from 'electron';
+import { BrowserWindow, Point, Rectangle, screen, Session, WebContents } from 'electron';
 import * as path from 'path';
 import { pickLyrics } from '../shared/lyrics';
 import { store } from './store';
+import { readSound, setSystemMuted, setSystemVolume } from './system-volume';
 import type { LyricLine, MediaInfo } from '../shared/types';
 
 const WIDTH = 440;
 const HEIGHT = 112;
+// The window style's sizes, largest first; also in mini-player.css. The island has only the first.
+const SIZES = [
+  { width: WIDTH, height: HEIGHT },
+  { width: 240, height: 242 },
+  { width: 180, height: 180 }, // the cover alone, with the controls over it under the pointer
+];
+type Size = (typeof SIZES)[number];
 const LYRICS_HEIGHT = 260; // also in mini-player.css
 // Resizing a transparent window shows its old picture in the wrong place for a moment. So the window always
 // has room for the lyrics, and clicks go through the part not in use. Windows cuts that part off; macOS cannot,
 // so there the whole window ignores the mouse while the pointer is not on the controls.
 const CUT = process.platform !== 'darwin';
-const MARGIN = 24;
+const SHRINK_MS = 170; // before the window changes size; mini-player.js animates for as long
+const GROW_MS = 380; // after it; also in mini-player.js
+const GLIDE_MS = 300; // a dropped player going to its corner
+const STEP = 60; // an edge pulled this far changes the size by one
+const MARGIN = 24; // between a player in a corner and the edges
+const FLICK = 40; // dragged this far one way, the player goes to the corner on that side
 const ISLAND_WIDTH = 300; // closed; also in mini-player.css
 const FLARE = 12; // the curve on each side where the island meets the top of the screen; also in mini-player.css
+
+// The controls' top left corner, kept inside an area.
+const fit = (spot: Point, area: Rectangle, size: Size): Point => ({
+  x: Math.round(Math.min(Math.max(spot.x, area.x), area.x + area.width - size.width)),
+  y: Math.round(Math.min(Math.max(spot.y, area.y), area.y + area.height - size.height)),
+});
+
+// The corner a dropped player goes to. Each direction it was dragged in picks that side; without a drag
+// in a direction, or coming from another screen, the nearer side.
+function corner(from: Point, to: Point, area: Rectangle, size: Size): Point {
+  const sameScreen = from.x >= area.x && from.x < area.x + area.width && from.y >= area.y && from.y < area.y + area.height;
+  const side = (moved: number, at: number, low: number, high: number): number => {
+    if (sameScreen && Math.abs(moved) >= FLICK) return moved < 0 ? low : high;
+    return at - low < high - at ? low : high;
+  };
+  return {
+    x: side(to.x - from.x, to.x, area.x + MARGIN, area.x + area.width - size.width - MARGIN),
+    y: side(to.y - from.y, to.y, area.y + MARGIN, area.y + area.height - size.height - MARGIN),
+  };
+}
 
 interface Player {
   state(): Promise<MediaInfo | null>;
@@ -54,7 +87,8 @@ async function fetchLyrics(ses: Session, media: MediaInfo | null): Promise<Lyric
 export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player: Player, auto: boolean): void {
   current?.win.destroy();
   const display = screen.getDisplayMatching(parent.getBounds());
-  const { x, y, width, height } = display.workArea;
+  const { y } = display.workArea;
+  const home = display.workArea; // off the Dock and the taskbar
   // The island hangs from the top of the screen, as tall as the menu bar. Electron does not tell where a notch
   // is: only the built-in screens that have one have a menu bar this tall.
   const island = process.platform === 'darwin' && store.miniIsland();
@@ -62,14 +96,22 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
   const notch = display.internal && menuBar >= 32;
   const bar = Math.max(menuBar, 32);
   const fullHeight = (island ? bar : 0) + HEIGHT + LYRICS_HEIGHT;
-  const windowWidth = island ? WIDTH + 2 * FLARE : WIDTH;
+  let level = island ? 0 : store.miniSize(); // in SIZES
+  let size = SIZES[level];
+  // Where the controls were left, kept on a screen that is still there.
+  const saved = store.miniPlace();
+  // It opens in a corner: the one nearest to where it was left, or else the bottom right.
+  const kept = saved && screen.getDisplayMatching({ ...saved, ...size }).workArea;
+  const spot = saved && kept ? corner(saved, saved, kept, size) : { x: home.x + home.width - size.width - MARGIN, y: home.y + home.height - size.height - MARGIN };
+  const windowWidth = island ? WIDTH + 2 * FLARE : size.width;
   const islandX = Math.round(display.bounds.x + (display.bounds.width - windowWidth) / 2);
   const win = new BrowserWindow({
     width: windowWidth,
     height: fullHeight,
-    x: island ? islandX : x + width - WIDTH - MARGIN,
-    y: island ? display.bounds.y : y + height - HEIGHT - MARGIN - LYRICS_HEIGHT,
-    movable: !island,
+    x: island ? islandX : spot.x,
+    y: island ? display.bounds.y : spot.y - LYRICS_HEIGHT,
+    movable: false, // dragged by hand below: the system would stop the empty room, not the player, at the screen's top
+    acceptFirstMouse: true,
     roundedCorners: !island, // macOS would round the corners that must sit flat against the top of the screen
     frame: false,
     // The page draws the glass. Windows' own (acrylic) turns solid when its window is not focused, as this one rarely is.
@@ -107,13 +149,18 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
 
   let media: MediaInfo | null = null;
   const refresh = async (): Promise<void> => {
-    media = await player.state().catch(() => null);
-    if (!win.isDestroyed()) wc.send('mini:update', media, store.appearance().theme, store.lyrics()); // settings changed meanwhile show too
+    const [state, sound] = await Promise.all([player.state().catch(() => null), readSound()]);
+    media = state;
+    if (!win.isDestroyed()) wc.send('mini:update', media, store.appearance().theme, store.lyrics(), sound); // settings changed meanwhile show too
   };
   wc.ipc.on('mini:command', (_event, command, value) => {
     player.command(command, value);
     setTimeout(() => void refresh(), 300); // the page needs a moment to act on it
   });
+  wc.ipc.on('mini:volume', (_event, value) => {
+    if (typeof value === 'number' && Number.isFinite(value)) void setSystemVolume(value);
+  });
+  wc.ipc.on('mini:mute', (_event, muted) => void setSystemMuted(muted === true).then(refresh));
   wc.ipc.on('mini:show-tab', () => player.showTab());
   const lyricsAllowed = page.session.isPersistent(); // never from an incognito window
   wc.ipc.handle('mini:lyrics', () => (lyricsAllowed && store.lyrics() ? fetchLyrics(page.session, media) : []));
@@ -123,11 +170,11 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
   let above = true;
   let ignoring = false;
   const clickThrough = (): void => {
-    if (win.isDestroyed()) return;
+    if (win.isDestroyed() || drag) return; // letting go of the mouse mid-drag would lose the release
     const at = win.getBounds();
     const point = screen.getCursorScreenPoint();
     const top = at.y + (above ? LYRICS_HEIGHT : 0);
-    const ignore = !room && !(point.x >= at.x && point.x < at.x + WIDTH && point.y >= top && point.y < top + HEIGHT);
+    const ignore = !room && !(point.x >= at.x && point.x < at.x + size.width && point.y >= top && point.y < top + size.height);
     if (ignore !== ignoring) win.setIgnoreMouseEvents((ignoring = ignore));
   };
   // The island opens while the pointer is on it, and closes a moment after it has left.
@@ -146,38 +193,137 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
     const next = inside || (expanded && Date.now() - left < 400);
     if (next !== expanded) wc.send('mini:expand', (expanded = next));
   };
+  // Puts the controls at a place on the screen, with the room for the lyrics on the side that has space.
+  const place = (spot: Point): void => {
+    above = spot.y - LYRICS_HEIGHT >= screen.getDisplayMatching({ ...spot, ...size }).workArea.y;
+    win.setBounds({ x: spot.x, y: above ? spot.y - LYRICS_HEIGHT : spot.y, width: size.width, height: size.height + LYRICS_HEIGHT });
+    shape();
+  };
+  const controls = (): Point => {
+    const at = win.getBounds();
+    return { x: at.x, y: at.y + (above ? LYRICS_HEIGHT : 0) };
+  };
+  const shape = (): void => {
+    if (CUT) win.setShape([{ x: 0, y: room || !above ? 0 : LYRICS_HEIGHT, width: size.width, height: room ? size.height + LYRICS_HEIGHT : size.height }]);
+    else if (!drag) clickThrough();
+    wc.send('mini:side', above);
+    wc.send('mini:size', level);
+  };
   const arrange = (open: boolean): void => {
+    room = open;
     if (island) {
-      room = open;
       wc.send('mini:side', false); // the lyrics are always below
       return hover();
     }
-    const at = win.getBounds();
-    const top = at.y + (above ? LYRICS_HEIGHT : 0); // of the controls
-    // A few pixels early: Windows does not let the top of a window be dragged off the screen.
-    if (!room) above = top - LYRICS_HEIGHT >= screen.getDisplayMatching({ x: at.x, y: top, width: WIDTH, height: HEIGHT }).workArea.y + 8;
-    room = open;
-    const y = above ? top - LYRICS_HEIGHT : top;
-    if (y !== at.y) win.setBounds({ x: at.x, y, width: WIDTH, height: HEIGHT + LYRICS_HEIGHT });
-    if (CUT) win.setShape([{ x: 0, y: room || !above ? 0 : LYRICS_HEIGHT, width: WIDTH, height: room ? HEIGHT + LYRICS_HEIGHT : HEIGHT }]);
-    else clickThrough();
-    wc.send('mini:side', above);
+    shape();
   };
   wc.ipc.handle('mini:room', (_event, open) => arrange(open === true));
-  // On macOS 'moved' also comes during a drag, so this waits until the window rests.
-  let rest: NodeJS.Timeout | undefined;
-  win.on('moved', () => {
-    if (island) return;
-    clearTimeout(rest);
-    rest = setTimeout(() => {
-      if (!room && !win.isDestroyed()) arrange(false);
-    }, 200);
+  // The player follows the pointer while the button is held, and stays on the screen the pointer is on.
+  let drag: NodeJS.Timeout | undefined;
+  let origin: Point | null = null; // where the controls were when the drag moved them first
+  let moving = false; // gliding or changing size: a new drag waits
+  const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+  const glide = async (to: Point): Promise<void> => {
+    const from = controls();
+    const began = Date.now();
+    moving = true;
+    for (let done = 0; done < 1 && !win.isDestroyed(); ) {
+      done = Math.min((Date.now() - began) / GLIDE_MS, 1);
+      const eased = 1 - (1 - done) ** 3;
+      place({ x: Math.round(from.x + (to.x - from.x) * eased), y: Math.round(from.y + (to.y - from.y) * eased) });
+      if (done < 1) await pause(12);
+    }
+    moving = false;
+  };
+  const endDrag = (): void => {
+    if (!drag) return;
+    clearInterval(drag);
+    drag = undefined;
+    const began = origin;
+    origin = null;
+    if (!began || win.isDestroyed()) return;
+    const spot = corner(began, controls(), screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea, size);
+    store.setMiniPlace(spot);
+    void glide(spot);
+  };
+  wc.ipc.on('mini:drag', (_event, down) => {
+    if (down !== true) return endDrag();
+    if (island || drag || moving || store.miniLocked()) return;
+    const from = screen.getCursorScreenPoint();
+    const start = controls();
+    let moved = false; // a click alone leaves the player, and what is saved, as they are
+    drag = setInterval(() => {
+      const point = screen.getCursorScreenPoint();
+      moved ||= point.x !== from.x || point.y !== from.y;
+      if (!moved || win.isDestroyed()) return;
+      origin = start;
+      place(fit({ x: start.x + point.x - from.x, y: start.y + point.y - from.y }, screen.getDisplayNearestPoint(point).workArea, size));
+    }, 16);
+  });
+  // Changes size from where the player is now. The sides nearest the screen's edges stay where they are,
+  // so a player in a corner stays in it.
+  const resizer = (): ((next: number) => void) => {
+    const start = { ...controls(), ...size };
+    const area = screen.getDisplayMatching(start).workArea;
+    const right = start.x + start.width / 2 > area.x + area.width / 2;
+    const bottom = start.y + start.height / 2 > area.y + area.height / 2;
+    // The window cannot change size smoothly, so the page does: the glass shrinks to what fits both sizes,
+    // the window changes while its contents are out of sight, and the glass grows into the new size.
+    return (next) => {
+      if (next === level || moving) return;
+      moving = true;
+      const origin = `${right ? 'right' : 'left'} ${bottom ? 'bottom' : 'top'}`;
+      const old = size;
+      const target = SIZES[next];
+      const scale = (from: Size, to: Size): number[] => [Math.min(from.width / to.width, 1), Math.min(from.height / to.height, 1)];
+      wc.send('mini:morph', false, origin, scale(target, old));
+      void pause(SHRINK_MS).then(async () => {
+        if (win.isDestroyed()) return;
+        size = SIZES[(level = next)];
+        const spot = fit({ x: right ? start.x + start.width - size.width : start.x, y: bottom ? start.y + start.height - size.height : start.y }, area, size);
+        place(spot);
+        wc.send('mini:morph', true, origin, scale(old, size));
+        store.setMiniSize(level);
+        store.setMiniPlace(spot);
+        await pause(GROW_MS);
+        moving = false;
+      });
+    };
+  };
+  // Pulling a side edge (-1 left, 1 right) inwards steps to smaller sizes, outwards to larger ones.
+  wc.ipc.on('mini:resize', (_event, edge) => {
+    if (edge !== -1 && edge !== 1) return endDrag();
+    if (island || drag || moving || store.miniLocked()) return;
+    const from = screen.getCursorScreenPoint().x;
+    const began = level;
+    drag = setInterval(() => {
+      if (win.isDestroyed()) return;
+      const pulled = edge * (screen.getCursorScreenPoint().x - from); // outwards
+      if (!moving) resizer()(Math.min(Math.max(began - Math.round(pulled / STEP), 0), SIZES.length - 1));
+    }, 16);
+  });
+  wc.ipc.handle('mini:lock', () => {
+    endDrag();
+    store.setMiniLocked(!store.miniLocked());
+    return store.miniLocked();
   });
   const pointer = CUT ? undefined : setInterval(island ? hover : clickThrough, 50);
   if (island) win.setIgnoreMouseEvents((ignoring = true));
-  if (CUT) win.setShape([{ x: 0, y: LYRICS_HEIGHT, width: WIDTH, height: HEIGHT }]);
+  // The cover-only size shows its controls under the pointer. Asked here: a window without focus may not hear it.
+  let over = false;
+  const watch = island
+    ? undefined
+    : setInterval(() => {
+        if (win.isDestroyed() || drag) return;
+        const at = { ...controls(), ...size };
+        const point = screen.getCursorScreenPoint();
+        const inside = point.x >= at.x && point.x < at.x + at.width && point.y >= at.y && point.y < at.y + at.height;
+        if (inside !== over) wc.send('mini:hover', (over = inside));
+      }, 100);
+  if (!island) place(spot);
   wc.once('did-finish-load', () => {
     expanded = false; // what was sent while loading is lost, so a pointer already on the island opens it now
+    over = false;
     arrange(false);
   });
   wc.once('did-finish-load', () => void refresh().then(() => {
@@ -193,12 +339,14 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
   win.on('closed', () => {
     clearInterval(timer);
     clearInterval(pointer);
-    clearTimeout(rest);
+    clearInterval(watch);
+    clearInterval(drag);
     page.off('destroyed', close);
     if (current?.win === win) current = null;
   });
   const query: Record<string, string> = lyricsAllowed ? { lyrics: '1' } : {};
   if (island) Object.assign(query, { island: String(bar), notch: notch ? '1' : '' });
+  else if (store.miniLocked()) query.locked = '1';
   win.loadFile(path.join(__dirname, '../mini-player/index.html'), { query }).catch((err: Error) => {
     if (win.isDestroyed()) return; // closed while loading
     console.error(`mini player: ${err.message}`);

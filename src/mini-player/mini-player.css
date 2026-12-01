@@ -3,9 +3,9 @@
   --fg: light-dark(#1d1d1f, #ffffff);
   --dim: light-dark(#3c3d44, #dcdde2);
   --line: light-dark(rgb(0 0 0 / 14%), rgb(255 255 255 / 16%));
-  /* With the theme colours mixed with white or black below, solid enough to read the text of every theme
-     over anything behind the window. */
-  --solid: 84%;
+  /* How solid the theme colours, mixed with white or black below, are: lower shows more of what is behind
+     the window, and leaves the text less to stand on. */
+  --solid: 15%;
 }
 /* The same themes as the browser's (renderer/style.css): three gradient stops and an accent. */
 :root { --g1: light-dark(#e9e9ee, #2b2c31); --g2: light-dark(#dfe0e6, #1d1e22); --g3: light-dark(#ececf1, #27282d); --accent: light-dark(#0a66c2, #6cb2ff); }
@@ -24,7 +24,7 @@
 [hidden] { display: none !important; }
 body { margin: 0; overflow: hidden; }
 /* Not on the body: its background fills the whole window, square corners included, and it does not clip.
-   The window has no title bar: drag it by anything that is not a control. */
+   The window has no title bar: mini-player.js drags it by anything that is not a control. */
 .glass {
   position: fixed;
   inset: auto 0 0;
@@ -32,7 +32,7 @@ body { margin: 0; overflow: hidden; }
   flex-direction: column;
   overflow: hidden;
   user-select: none;
-  -webkit-app-region: drag;
+  cursor: grab;
   border: 1px solid light-dark(rgb(255 255 255 / 80%), rgb(255 255 255 / 22%));
   border-radius: 18px;
   /* The gloss: light falling on the top left, cut off along a soft edge. */
@@ -44,8 +44,14 @@ body { margin: 0; overflow: hidden; }
   font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 .below .glass { inset: 0 0 auto; }
+/* The words keep an edge of their own, as little else is between them and what is behind. */
+:root:not(.island) .glass { text-shadow: 0 0 4px light-dark(rgb(255 255 255 / 90%), rgb(0 0 0 / 90%)); }
+:root:not(.island) .glass svg { filter: drop-shadow(0 0 3px light-dark(rgb(255 255 255 / 80%), rgb(0 0 0 / 80%))); }
+.glass:active { cursor: grabbing; }
+.locked .glass, .island .glass, #lyrics { cursor: default; }
+#lock[aria-pressed="true"] { color: var(--accent); }
 /* Unfolds over the lyrics, which keep their size and place, so that their lines stay still. */
-#lyrics-panel { position: relative; flex: none; height: 0; overflow: hidden; opacity: 0; transition: height 280ms cubic-bezier(0.4, 0, 0.2, 1), opacity 280ms ease; }
+#lyrics-panel { position: relative; flex: none; height: 0; overflow: hidden; opacity: 0; transition: height 420ms cubic-bezier(0.32, 0.72, 0, 1), opacity 320ms ease; }
 .open #lyrics-panel { height: 260px; opacity: 1; }
 .below #lyrics-panel { order: 1; }
 @media (prefers-reduced-motion: reduce) {
@@ -97,8 +103,89 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 #title { font-size: 14px; font-weight: 600; }
 #artist { color: var(--dim); }
 #volume-box { flex: none; display: flex; align-items: center; gap: 4px; }
+#mute { width: 24px; }
 #volume { width: 64px; margin: 0; accent-color: var(--accent); }
 #seek { flex: 1; min-width: 0; margin: 0 6px; accent-color: var(--accent); }
+
+/* ---- The window style's smaller sizes; their widths and heights are in main/mini-player.ts. ---- */
+.player { position: relative; }
+.grip { position: absolute; top: 14px; bottom: 14px; width: 8px; cursor: ew-resize; }
+.grip[data-edge="-1"] { left: 0; }
+.grip[data-edge="1"] { right: 0; }
+.grip::after { content: ""; position: absolute; top: 50%; left: 2px; width: 3px; height: 24px; translate: 0 -50%; border-radius: 2px; background: var(--dim); opacity: 0.3; }
+.grip:hover::after, .grip:active::after { opacity: 0.8; }
+.locked .grip, .island .grip { display: none; }
+/* Upright: the cover, the song, then the controls, centred. Lyrics and mute sit on either side of the three
+   around play, and the padlock in the corner across from close. */
+.medium .player { --button: 28px; --play: 40px; display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, var(--play)) minmax(0, 1fr); grid-template-rows: 112px 36px 14px var(--play); row-gap: 6px; align-content: center; align-items: center; height: 240px; padding: 0 12px; }
+.medium :is(.main, .top, .controls) { display: contents; }
+.medium button { width: var(--button); height: var(--button); }
+.medium .disc { grid-area: 1 / 1 / 2 / -1; justify-self: center; zoom: 1.273; } /* of 88px */
+/* The cover itself here, square and still, not the record. */
+.medium .disc { overflow: hidden; border-radius: 10px; }
+.medium .disc::after, .medium .record::after { display: none; }
+.medium .record { animation: none; background: none; }
+.medium .record::before, .medium #art { inset: 0; width: 100%; height: 100%; border-radius: 0; }
+.medium #close { grid-area: 1 / 5; justify-self: end; align-self: start; }
+.medium #song { grid-area: 2 / 1 / 3 / -1; width: 100%; height: 100%; min-height: 0; padding: 0 4px; justify-items: center; align-content: center; text-align: center; line-height: 1.3; }
+.medium #seek { grid-area: 3 / 1 / 4 / -1; width: 100%; margin: 0; zoom: 0.7; } /* zoom makes the thumb smaller too */
+.medium :is(#previous, #play, #next) { width: var(--play); height: var(--play); }
+.medium #play { grid-area: 4 / 3; border-radius: 50%; background: var(--line); }
+.medium #previous { grid-area: 4 / 2; }
+.medium #next { grid-area: 4 / 4; }
+.medium #lyrics-btn { grid-area: 4 / 1; justify-self: start; }
+.medium #lock { grid-area: 1 / 1; justify-self: start; align-self: start; }
+.medium #volume-box { grid-area: 4 / 5; justify-self: end; }
+.medium #volume { display: none; } /* the speaker alone, which mutes */
+
+/* In the upright size the lyrics take the player's place, with a button back to it. */
+#back { display: none; }
+:root.medium #lyrics-panel { position: absolute; inset: 0; height: auto; z-index: 3; visibility: hidden; translate: 0 24px; scale: 0.97; transition: opacity 260ms ease, translate 420ms cubic-bezier(0.32, 0.72, 0, 1), scale 420ms cubic-bezier(0.32, 0.72, 0, 1), visibility 420ms; }
+:root.medium.open #lyrics-panel { opacity: 1; visibility: visible; translate: 0; scale: 1; transition-delay: 60ms, 0s, 0s, 0s; }
+:root.medium .player { transition: opacity 280ms ease 60ms, scale 420ms cubic-bezier(0.32, 0.72, 0, 1), filter 320ms ease, visibility 420ms; }
+:root.medium.open .player { visibility: hidden; opacity: 0; scale: 0.92; filter: blur(8px); transition: opacity 200ms ease, scale 420ms cubic-bezier(0.32, 0.72, 0, 1), filter 260ms ease, visibility 420ms; }
+:root.medium #lyrics { inset: 40px 0 0; height: auto; padding: 8px 14px 14px; border: 0; }
+:root.medium #back { display: flex; align-items: center; gap: 2px; position: absolute; top: 6px; left: 8px; width: auto; height: 28px; padding: 0 8px 0 4px; }
+
+/* The cover fills the smallest size. Maximize and close stay, faintly; the rest comes under the pointer
+   or with the keyboard. */
+#max { display: none; }
+.tiny .player { display: block; height: 178px; padding: 0; color: #fff; }
+.tiny :is(.main, .top, .controls) { display: contents; }
+.tiny .disc { position: absolute; inset: 0; width: auto; height: auto; border-radius: 0; box-shadow: none; }
+.tiny .disc::after, .tiny .record::after { display: none; }
+.tiny .record { animation: none; background: none; }
+.tiny .record::before, .tiny #art { inset: 0; width: 100%; height: 100%; border-radius: 0; }
+.tiny .player::after { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / 55%); opacity: 0; pointer-events: none; transition: opacity 160ms; }
+.tiny:is(.hover, :has(:focus-visible)) .player::after { opacity: 1; }
+.tiny :is(#song, #seek, #lyrics-btn) { display: none; }
+.tiny .grip { z-index: 2; } /* over the cover */
+.tiny .grip::after { background: #fff; box-shadow: 0 0 3px rgb(0 0 0 / 80%); opacity: 0.5; }
+.tiny :is(#max, #close, #lock, #previous, #play, #next, #volume-box) { position: absolute; z-index: 1; }
+.tiny :is(#max, #close, #lock, #previous, #next, #mute) { width: 28px; height: 28px; }
+.tiny :is(#max, #close) { display: grid; top: 6px; border-radius: 50%; background: rgb(0 0 0 / 45%); opacity: 0.5; }
+.tiny #max { left: 6px; }
+.tiny #close { right: 6px; }
+.tiny svg { width: 17px; height: 17px; }
+.tiny #lock { top: 6px; left: 75px; }
+.tiny #previous { top: 75px; left: 24px; }
+.tiny #play { top: 69px; left: 69px; width: 40px; height: 40px; border-radius: 50%; background: rgb(255 255 255 / 22%); }
+.tiny #next { top: 75px; right: 24px; }
+.tiny #volume-box { left: 0; right: 0; bottom: 8px; justify-content: center; gap: 4px; }
+.tiny #mute { width: 22px; height: 22px; }
+.tiny #volume { width: 120px; zoom: 0.7; accent-color: #fff; }
+.tiny :is(#lock, #previous, #play, #next, #volume-box) { visibility: hidden; }
+.tiny:is(.hover, :has(:focus-visible)) :is(#lock, #previous, #play, #next, #volume-box) { visibility: visible; }
+.tiny:is(.hover, :has(:focus-visible)) :is(#max, #close) { opacity: 1; }
+.tiny :is(#lock, #previous, #play, #next, #volume-box) { opacity: 0; scale: 0.9; transition: opacity 220ms ease, scale 320ms cubic-bezier(0.32, 0.72, 0, 1), visibility 220ms; }
+.tiny:is(.hover, :has(:focus-visible)) :is(#lock, #previous, #play, #next, #volume-box) { opacity: 1; scale: 1; }
+.tiny :is(#max, #close) { transition: opacity 220ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  :root.medium :is(#lyrics-panel, .player), .tiny :is(#max, #close, #lock, #previous, #play, #next, #volume-box), .tiny .player::after { transition: none !important; }
+}
+
+/* The window style: the cover, zoomed and blurred, shows faintly through the glass. */
+:root:not(.island) #glow:not([hidden]) { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; scale: 1.2; filter: blur(5px) saturate(1.5); opacity: 0.35; pointer-events: none; }
 
 /* ---- The island: black like the notch, hanging from the top of the screen. ---- */
 #bar, #glow { display: none; }
