@@ -183,7 +183,7 @@ function snapshot({ tabs, groups, activeTab }) {
     const unread = unreadByHost(tabs);
     return {
         isActivePinned: activeTab ? store_1.store.isPinned(activeTab.url) : false,
-        tabs: tabs.map((t) => ({ id: t.id, groupId: t.groupId, title: t.title, url: (0, url_1.displayUrl)(t.url), favicon: t.favicon, loading: t.loading, sleeping: t.sleeping, unread: unreadOf(t), muted: t.view.webContents.isAudioMuted(), audible: t.view.webContents.isCurrentlyAudible() })),
+        tabs: tabs.map((t) => ({ id: t.id, groupId: t.groupId, title: t.settings ? 'Settings' : t.title, url: (0, url_1.displayUrl)(t.url), favicon: t.favicon, loading: t.loading, sleeping: t.sleeping, unread: unreadOf(t), muted: t.view.webContents.isAudioMuted(), audible: t.view.webContents.isCurrentlyAudible() })),
         favorites: store_1.store.pinned().map((site) => ({
             url: site.url,
             title: (0, url_1.withoutUnread)(site.title),
@@ -202,6 +202,7 @@ function snapshot({ tabs, groups, activeTab }) {
         // Marked only once there is more than one to tell apart.
         profile: (0, profiles_1.listProfiles)().length > 1 ? (0, profiles_1.currentProfile)() : null,
         activeId: activeTab ? activeTab.id : null,
+        isActiveSettings: activeTab?.settings ?? false,
         canGoBack: activeTab ? activeTab.view.webContents.navigationHistory.canGoBack() : false,
         canGoForward: activeTab ? activeTab.view.webContents.navigationHistory.canGoForward() : false,
     };
@@ -252,7 +253,9 @@ function activate(w, tab) {
     layout(w);
     broadcast(w);
     // Only an empty tab wants the address bar; on a loaded page the selection would just get in the way.
-    if (tab.url === url_1.BLANK_URL || tab.url === url_1.HOME_URL)
+    if (tab.settings)
+        w.chrome.webContents.focus(); // the panel is part of the chrome
+    else if (tab.url === url_1.BLANK_URL || tab.url === url_1.HOME_URL)
         focusAddress(w);
     else
         tab.view.webContents.focus();
@@ -462,13 +465,14 @@ function closeTab(w, id) {
         createTab(w, url_1.HOME_URL);
         return;
     }
+    // Closing the settings goes to the last tab, any other tab to its neighbor.
     if (!w.activeTab)
-        activate(w, tabs[Math.min(index, tabs.length - 1)]);
+        activate(w, tabs[tab.settings ? tabs.length - 1 : Math.min(index, tabs.length - 1)]);
     broadcast(w);
 }
 const MAX_TABS = 50;
 const warning = new WeakSet(); // one message at a time, even when many tabs are refused at once
-function createTab(w, url, groupId = null) {
+function createTab(w, url, groupId = null, settings = false) {
     const { tabs } = w;
     if (tabs.length >= MAX_TABS) {
         if (!warning.has(w)) {
@@ -478,7 +482,7 @@ function createTab(w, url, groupId = null) {
         return;
     }
     const view = new electron_1.WebContentsView({ webPreferences: { ...webPreferences, partition: w.partition, preload: PAGE_PRELOAD } });
-    const tab = { id: nextId++, groupId: null, view, title: 'New Tab', url, favicon: null, loading: false, preview: null, sleeping: false, lastActive: Date.now(), media: false };
+    const tab = { id: nextId++, groupId: null, view, title: 'New Tab', url, favicon: null, loading: false, preview: null, sleeping: false, lastActive: Date.now(), media: false, settings };
     tabs.push(tab);
     (0, groups_1.moveToGroup)(tabs, tab, groupId);
     const wc = view.webContents;
@@ -587,6 +591,8 @@ function createTab(w, url, groupId = null) {
         if (tab.sleeping)
             return;
         tab.url = wc.getURL() || url_1.BLANK_URL;
+        if (tab.url !== url_1.HOME_URL)
+            tab.settings = false;
         tab.preview = null; // it showed the previous page
         if (!w.incognito)
             (0, history_1.recordVisit)(tab.url, wc.getTitle() || tab.url);
@@ -911,6 +917,18 @@ function registerIpc() {
     onCommand('page:devtools', ({ activeTab }) => activeTab?.view.webContents.toggleDevTools());
     onCommand('memory:show', memoryReport);
     onCommand('tab:close', (w, id) => closeTab(w, Number(id)));
+    // Settings get a tab of their own: the one already showing them, an empty one in front, or a new one.
+    onCommand('settings:open', (w) => {
+        const open = w.tabs.find((t) => t.settings);
+        if (open)
+            return activate(w, open);
+        const tab = w.activeTab;
+        if (!tab || (tab.url !== url_1.HOME_URL && tab.url !== url_1.BLANK_URL))
+            return createTab(w, url_1.HOME_URL, null, true);
+        tab.settings = true;
+        w.chrome.webContents.focus();
+        broadcast(w);
+    });
     onCommand('tab:activate', (w, id) => {
         const tab = findTab(w, id);
         if (tab)
@@ -976,8 +994,11 @@ function registerIpc() {
             reload(activeTab.view.webContents);
     });
     onCommand('nav:home', (w) => {
-        if (w.activeTab)
-            load(w.activeTab.view.webContents, url_1.HOME_URL);
+        if (!w.activeTab)
+            return;
+        w.activeTab.settings = false;
+        load(w.activeTab.view.webContents, url_1.HOME_URL);
+        broadcast(w);
     });
     onCommand('pin:toggle', (w) => {
         const tab = w.activeTab;

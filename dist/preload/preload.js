@@ -8,6 +8,7 @@ const api = {
     windowAction: (action) => electron_1.ipcRenderer.send('window:action', action),
     newTab: (url) => electron_1.ipcRenderer.send('tab:new', typeof url === 'string' ? url : undefined),
     closeTab: (id) => electron_1.ipcRenderer.send('tab:close', id),
+    openSettings: () => electron_1.ipcRenderer.send('settings:open'),
     dropTab: (id, drop) => electron_1.ipcRenderer.send('tab:drop', id, drop),
     previewTab: (id) => electron_1.ipcRenderer.invoke('tab:preview', String(id)),
     home: () => electron_1.ipcRenderer.send('nav:home'),
