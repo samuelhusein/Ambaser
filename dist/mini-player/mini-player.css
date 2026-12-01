@@ -129,6 +129,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .grip[data-edge="-1"] { left: 0; }
 .grip[data-edge="1"] { right: 0; }
 .grip::after { content: ""; position: absolute; top: 50%; left: 2px; width: 3px; height: 24px; translate: 0 -50%; border-radius: 2px; background: var(--dim); opacity: 0.3; }
+.grip[data-edge="1"]::after { left: auto; right: 2px; } /* as far from its edge as the left one */
 .grip:hover::after, .grip:active::after { opacity: 0.8; }
 .locked .grip, .island .grip { display: none; }
 /* Upright: the cover, the song, then the controls, centred. Lyrics and mute sit on either side of the three
