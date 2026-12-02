@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { Backdrop } from '../main/mini-player';
 import type { SystemSound } from '../main/system-volume';
 import type { Appearance, LyricLine, MediaCommand, MediaInfo } from '../shared/types';
 
@@ -6,6 +7,10 @@ import type { Appearance, LyricLine, MediaCommand, MediaInfo } from '../shared/t
 contextBridge.exposeInMainWorld('miniPlayer', {
   onUpdate: (callback: (media: MediaInfo | null, theme: Appearance['theme'], lyricsOn: boolean, sound: SystemSound | null, accent: string) => void) => {
     ipcRenderer.on('mini:update', (_event, media: MediaInfo | null, theme: Appearance['theme'], lyricsOn: boolean, sound: SystemSound | null, accent: string) => callback(media, theme, lyricsOn, sound, accent));
+  },
+  // The desktop behind the window, a little more than the window; null when it cannot be seen.
+  onBackdrop: (callback: (backdrop: Backdrop | null) => void) => {
+    ipcRenderer.on('mini:backdrop', (_event, backdrop: Backdrop | null) => callback(backdrop));
   },
   command: (command: MediaCommand, value?: number) => ipcRenderer.send('mini:command', command, value ?? 0),
   // The computer's volume, where onUpdate gave it.

@@ -6,6 +6,10 @@ electron_1.contextBridge.exposeInMainWorld('miniPlayer', {
     onUpdate: (callback) => {
         electron_1.ipcRenderer.on('mini:update', (_event, media, theme, lyricsOn, sound, accent) => callback(media, theme, lyricsOn, sound, accent));
     },
+    // The desktop behind the window, a little more than the window; null when it cannot be seen.
+    onBackdrop: (callback) => {
+        electron_1.ipcRenderer.on('mini:backdrop', (_event, backdrop) => callback(backdrop));
+    },
     command: (command, value) => electron_1.ipcRenderer.send('mini:command', command, value ?? 0),
     // The computer's volume, where onUpdate gave it.
     setVolume: (volume) => electron_1.ipcRenderer.send('mini:volume', volume),

@@ -458,6 +458,8 @@ const lyricsButtons = document.querySelectorAll<HTMLButtonElement>('[data-lyrics
 for (const b of lyricsButtons) b.addEventListener('click', () => api.setLyrics(b.dataset.lyrics === 'on'));
 const miniButtons = document.querySelectorAll<HTMLButtonElement>('[data-mini]');
 for (const b of miniButtons) b.addEventListener('click', () => api.setMiniIsland(b.dataset.mini === 'island'));
+const glassButtons = document.querySelectorAll<HTMLButtonElement>('[data-glass]');
+for (const b of glassButtons) b.addEventListener('click', () => api.setMiniGlass(b.dataset.glass === 'blur'));
 (document.getElementById('mini-style') as HTMLDivElement).hidden = !api.isMac; // only macOS has the island
 
 // Appearance applies as soon as it is picked; no Save needed.
@@ -570,6 +572,7 @@ function render(state: BrowserState): void {
   adblockButton.setAttribute('aria-pressed', String(state.adblock));
   for (const b of lyricsButtons) b.setAttribute('aria-pressed', String((b.dataset.lyrics === 'on') === state.lyrics));
   for (const b of miniButtons) b.setAttribute('aria-pressed', String((b.dataset.mini === 'island') === state.miniIsland));
+  for (const b of glassButtons) b.setAttribute('aria-pressed', String((b.dataset.glass === 'blur') === state.miniGlass));
   appearance = state.appearance;
   drawAppearance();
   lastState = state;
@@ -1559,7 +1562,17 @@ async function refreshMedia(): Promise<void> {
   if (!mediaPanel.hidden) resizeChrome();
 }
 
+const glassAccess = document.getElementById('glass-access') as HTMLDivElement;
+const glassStatus = document.getElementById('glass-status') as HTMLSpanElement;
+async function showGlassAccess(status?: string): Promise<void> {
+  const now = status ?? (await api.miniGlassStatus());
+  glassAccess.hidden = now === 'granted';
+  glassStatus.textContent = now === 'not-determined' ? 'Not asked yet' : 'Not allowed';
+  if (!mediaPanel.hidden) resizeChrome();
+}
+(document.getElementById('glass-allow') as HTMLButtonElement).addEventListener('click', async () => showGlassAccess(await api.allowMiniGlass()));
 popup(mediaButton, mediaPanel, async () => {
+  void showGlassAccess();
   await refreshMedia();
   clearInterval(mediaTimer);
   mediaTimer = setInterval(() => (mediaPanel.hidden ? clearInterval(mediaTimer) : void refreshMedia()), 1000);

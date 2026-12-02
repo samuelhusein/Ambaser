@@ -346,6 +346,86 @@ function tint(artwork) {
   else glow.removeAttribute('src');
 }
 
+// The desktop behind the window, blurred: the glass takes its place. Without it (not asked for, or not allowed to
+// look) the page keeps the clear glass it has. The picture is a little larger than the window; where the window's
+// corner is in it is in the variables below.
+const backs = document.querySelectorAll('#backdrop .back');
+miniPlayer.onBackdrop((backdrop) => {
+  page.toggle('glassy', !!backdrop);
+  if (!backdrop) return;
+  const style = document.documentElement.style;
+  style.setProperty('--bw', `${backdrop.width}px`);
+  style.setProperty('--bh', `${backdrop.height}px`);
+  style.setProperty('--pl', `${backdrop.left}px`);
+  style.setProperty('--pr', `${backdrop.right}px`);
+  style.setProperty('--pt', `${backdrop.top}px`);
+  style.setProperty('--pb', `${backdrop.bottom}px`);
+  for (const image of backs) image.src = backdrop.url;
+  drawBend();
+});
+
+// The glass bends the desktop along its rim. The filter "bend" moves each point of the picture by what a map says;
+// the map has, in red and green, which way and how far, strongest at the rim and nothing from RIM in. It is drawn
+// for the glass's size and corners, so again when those change (the glass grows and shrinks as the player does).
+const glassBox = document.querySelector('.glass');
+const RIM = 26;
+const EDGE = 24; // the filtered box reaches this far past the glass; also in mini-player.css
+let bendKey = '';
+function drawBend() {
+  const w = Math.round(glassBox.offsetWidth);
+  const h = Math.round(glassBox.offsetHeight);
+  if (!w || !h || !document.documentElement.classList.contains('glassy')) return;
+  const radius = Math.min(parseFloat(getComputedStyle(glassBox).borderBottomLeftRadius) || 0, w / 2, h / 2);
+  const key = `${w} ${h} ${radius}`;
+  if (key === bendKey) return;
+  bendKey = key;
+  const width = w + 2 * EDGE;
+  const height = h + 2 * EDGE;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  const map = context.createImageData(width, height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      // Distance to a rounded rectangle, and the way out from it.
+      const px = x - EDGE - w / 2;
+      const py = y - EDGE - h / 2;
+      const qx = Math.abs(px) - (w / 2 - radius);
+      const qy = Math.abs(py) - (h / 2 - radius);
+      const out = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - radius;
+      const depth = -out;
+      let nx = 0;
+      let ny = 0;
+      if (qx > 0 && qy > 0) {
+        const length = Math.hypot(qx, qy);
+        nx = (qx / length) * Math.sign(px);
+        ny = (qy / length) * Math.sign(py);
+      } else if (qx > qy) nx = Math.sign(px);
+      else ny = Math.sign(py);
+      const strength = depth >= RIM ? 0 : (1 - Math.max(depth, 0) / RIM) ** 2;
+      const at = (y * width + x) * 4;
+      map.data[at] = 128 + nx * strength * 127;
+      map.data[at + 1] = 128 + ny * strength * 127;
+      map.data[at + 2] = 128;
+      map.data[at + 3] = 255;
+    }
+  }
+  context.putImageData(map, 0, 0);
+  const filter = document.getElementById('bend');
+  const image = document.getElementById('bend-map');
+  for (const node of [filter, image]) {
+    node.setAttribute('width', String(width));
+    node.setAttribute('height', String(height));
+  }
+  image.setAttribute('href', canvas.toDataURL());
+}
+let bendTimer;
+new ResizeObserver(() => {
+  clearTimeout(bendTimer);
+  bendTimer = setTimeout(drawBend, 60);
+}).observe(glassBox);
+
 // A title or artist too long for its place fades out on the right, and runs round like a signboard under
 // the pointer, each on its own. The text is in a span of its own, which is what moves.
 const GAP = 32; // between the end and the start coming round again; also in mini-player.css

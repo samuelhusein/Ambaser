@@ -32,6 +32,7 @@ export interface BrowserState {
   adblock: boolean;
   lyrics: boolean;
   miniIsland: boolean; // macOS: the mini player sits at the top middle of the screen
+  miniGlass: boolean; // the mini player blurs the desktop behind it
   media: boolean; // a tab in this window has played sound since it loaded
   update: UpdateInfo | null; // a newer version exists on GitHub
   profile: Profile | null; // the one in use; null while there is only one
@@ -180,6 +181,10 @@ export interface BrowserApi {
   toggleAdblock(): void;
   setLyrics(on: boolean): void;
   setMiniIsland(on: boolean): void;
+  setMiniGlass(on: boolean): void;
+  // 'granted' once the app may look at the screen (macOS asks; elsewhere it is always granted).
+  miniGlassStatus(): Promise<string>;
+  allowMiniGlass(): Promise<string>;
   listMedia(): Promise<MediaInfo[]>;
   openMiniPlayer(tabId: number): void;
   mediaCommand(tabId: number, command: MediaCommand, value?: number): void;

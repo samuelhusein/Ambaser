@@ -213,6 +213,7 @@ function snapshot({ tabs, groups, activeTab, pair }) {
         adblock: store_1.store.adblock(),
         lyrics: store_1.store.lyrics(),
         miniIsland: store_1.store.miniIsland(),
+        miniGlass: store_1.store.miniGlass(),
         media: tabs.some((t) => t.media && !t.sleeping),
         update,
         // Marked only once there is more than one to tell apart.
@@ -1009,6 +1010,16 @@ function registerIpc() {
         for (const win of windows)
             broadcast(win);
     });
+    onCommand('mini:glass', (_w, on) => {
+        if (typeof on !== 'boolean' || on === store_1.store.miniGlass())
+            return;
+        store_1.store.setMiniGlass(on);
+        (0, mini_player_1.reopenMiniPlayer)(); // the window is made for it
+        for (const win of windows)
+            broadcast(win);
+    });
+    onQuery('mini:glass-status', () => (0, mini_player_1.screenAccess)());
+    onQuery('mini:glass-allow', () => (0, mini_player_1.askScreenAccess)());
     onQuery('media:list', (w) => listMedia(w));
     onCommand('media:command', (w, id, command, value) => {
         const tab = findTab(w, id);

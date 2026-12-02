@@ -426,6 +426,9 @@ for (const b of lyricsButtons)
 const miniButtons = document.querySelectorAll('[data-mini]');
 for (const b of miniButtons)
     b.addEventListener('click', () => api.setMiniIsland(b.dataset.mini === 'island'));
+const glassButtons = document.querySelectorAll('[data-glass]');
+for (const b of glassButtons)
+    b.addEventListener('click', () => api.setMiniGlass(b.dataset.glass === 'blur'));
 document.getElementById('mini-style').hidden = !api.isMac; // only macOS has the island
 // Appearance applies as soon as it is picked; no Save needed.
 for (const b of document.querySelectorAll('[data-mode]')) {
@@ -535,6 +538,8 @@ function render(state) {
         b.setAttribute('aria-pressed', String((b.dataset.lyrics === 'on') === state.lyrics));
     for (const b of miniButtons)
         b.setAttribute('aria-pressed', String((b.dataset.mini === 'island') === state.miniIsland));
+    for (const b of glassButtons)
+        b.setAttribute('aria-pressed', String((b.dataset.glass === 'blur') === state.miniGlass));
     appearance = state.appearance;
     drawAppearance();
     lastState = state;
@@ -1522,7 +1527,18 @@ async function refreshMedia() {
     if (!mediaPanel.hidden)
         resizeChrome();
 }
+const glassAccess = document.getElementById('glass-access');
+const glassStatus = document.getElementById('glass-status');
+async function showGlassAccess(status) {
+    const now = status ?? (await api.miniGlassStatus());
+    glassAccess.hidden = now === 'granted';
+    glassStatus.textContent = now === 'not-determined' ? 'Not asked yet' : 'Not allowed';
+    if (!mediaPanel.hidden)
+        resizeChrome();
+}
+document.getElementById('glass-allow').addEventListener('click', async () => showGlassAccess(await api.allowMiniGlass()));
 popup(mediaButton, mediaPanel, async () => {
+    void showGlassAccess();
     await refreshMedia();
     clearInterval(mediaTimer);
     mediaTimer = setInterval(() => (mediaPanel.hidden ? clearInterval(mediaTimer) : void refreshMedia()), 1000);

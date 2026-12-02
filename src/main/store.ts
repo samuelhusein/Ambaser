@@ -36,6 +36,7 @@ interface StoreData {
   permissions: Record<string, boolean>; // "origin kind" -> allowed
   certificates: Record<string, string>; // host -> fingerprint of the bad certificate the user accepted
   miniIsland: boolean; // macOS: the mini player is an island at the top of the screen
+  miniGlass: boolean; // the mini player blurs what is behind it; it needs to be allowed to look at the screen, so it is clear until then
   miniLocked: boolean; // the mini player window cannot be dragged
   miniPlace: { x: number; y: number } | null; // where its controls were left
   miniSize: number; // of the mini player window: 0 large, 1 medium, 2 cover only
@@ -44,7 +45,7 @@ interface StoreData {
 
 const barCount = (): number => data.pinned.filter((s) => s.bar).length;
 
-let data: StoreData = { pinned: [], lastSession: [], lastGroups: [], network: DEFAULT_NETWORK, appearance: parseAppearance(null), adblock: true, home: DEFAULT_HOME, lyrics: false, miniIsland: false, miniLocked: false, miniPlace: null, miniSize: 0, permissions: {}, certificates: {}, av1Efficient: null };
+let data: StoreData = { pinned: [], lastSession: [], lastGroups: [], network: DEFAULT_NETWORK, appearance: parseAppearance(null), adblock: true, home: DEFAULT_HOME, lyrics: false, miniIsland: false, miniGlass: true, miniLocked: false, miniPlace: null, miniSize: 0, permissions: {}, certificates: {}, av1Efficient: null };
 const place = (value: any): { x: number; y: number } | null => (Number.isFinite(value?.x) && Number.isFinite(value?.y) ? { x: value.x, y: value.y } : null);
 
 const file = (): string => path.join(app.getPath('userData'), 'browser-data.json');
@@ -62,7 +63,7 @@ export function loadStore(): void {
   try {
     const parsed = JSON.parse(fs.readFileSync(file(), 'utf8'));
     const network = parseNetwork(parsed?.network);
-    data = { pinned: sites(parsed?.pinned), lastSession: sites(parsed?.lastSession), lastGroups: Array.isArray(parsed?.lastGroups) ? parsed.lastGroups : [], network: typeof network === 'string' ? DEFAULT_NETWORK : network, permissions: answers(parsed?.permissions), certificates: strings(parsed?.certificates), appearance: parseAppearance(parsed?.appearance), adblock: parsed?.adblock !== false, home: parseHome(parsed?.home), lyrics: parsed?.lyrics === true, miniIsland: parsed?.miniIsland === true, miniLocked: parsed?.miniLocked === true, miniPlace: place(parsed?.miniPlace), miniSize: [1, 2].includes(parsed?.miniSize) ? parsed.miniSize : 0, av1Efficient: typeof parsed?.av1Efficient === 'boolean' ? parsed.av1Efficient : null };
+    data = { pinned: sites(parsed?.pinned), lastSession: sites(parsed?.lastSession), lastGroups: Array.isArray(parsed?.lastGroups) ? parsed.lastGroups : [], network: typeof network === 'string' ? DEFAULT_NETWORK : network, permissions: answers(parsed?.permissions), certificates: strings(parsed?.certificates), appearance: parseAppearance(parsed?.appearance), adblock: parsed?.adblock !== false, home: parseHome(parsed?.home), lyrics: parsed?.lyrics === true, miniIsland: parsed?.miniIsland === true, miniGlass: parsed?.miniGlass !== false, miniLocked: parsed?.miniLocked === true, miniPlace: place(parsed?.miniPlace), miniSize: [1, 2].includes(parsed?.miniSize) ? parsed.miniSize : 0, av1Efficient: typeof parsed?.av1Efficient === 'boolean' ? parsed.av1Efficient : null };
     // Favorites saved before the bar had a limit: the first ones are shown.
     let shown = data.pinned.filter((s) => s.bar === true).length;
     for (const site of data.pinned) if (typeof site.bar !== 'boolean') site.bar = shown < BAR_LIMIT && ++shown > 0;
@@ -130,6 +131,11 @@ export const store = {
   miniIsland: (): boolean => data.miniIsland,
   setMiniIsland(on: boolean): void {
     data.miniIsland = on;
+    save();
+  },
+  miniGlass: (): boolean => data.miniGlass,
+  setMiniGlass(on: boolean): void {
+    data.miniGlass = on;
     save();
   },
   miniLocked: (): boolean => data.miniLocked,

@@ -1,6 +1,6 @@
 // A small window that stays on top and controls one tab's player. Spotify and other audio players have no
 // video for picture-in-picture, and Electron cannot open the pages' own mini players (Document Picture-in-Picture).
-import { BrowserWindow, nativeImage, Point, Rectangle, screen, Session, WebContents } from 'electron';
+import { BrowserWindow, desktopCapturer, nativeImage, Point, Rectangle, screen, Session, shell, systemPreferences, WebContents } from 'electron';
 import * as path from 'path';
 import { pickLyrics } from '../shared/lyrics';
 import { store } from './store';
@@ -29,6 +29,49 @@ async function coverColour(session: Session, url: string): Promise<string> {
   } catch {
     return ''; // the theme's colour stays
   }
+}
+
+// Glass that blurs what is behind it: the part of the desktop under the window, a little more than the window
+// itself so that the blur has something to blur at the edges. The window is kept out of the picture (see
+// setContentProtection below). Half the screen's size is plenty, as it is blurred.
+const GLASS_MS = 200;
+const GLASS_PAD = 64; // three times the blur's reach, or its edge shows as a band round the glass
+const GLASS_SCALE = 0.5;
+export interface Backdrop {
+  url: string;
+  width: number; // of the picture, in the window's units
+  height: number;
+  left: number; // how far the window's own corner is from the picture's, on each side
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+// Whether the app may look at the screen. Only macOS asks; elsewhere it always may.
+export const screenAccess = (): string => (process.platform === 'darwin' ? systemPreferences.getMediaAccessStatus('screen') : 'granted');
+
+// Asks the first time, which is what makes macOS show its own question; after that the answer lives in System Settings.
+export async function askScreenAccess(): Promise<string> {
+  if (process.platform !== 'darwin') return 'granted';
+  if (screenAccess() === 'not-determined') await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => []);
+  else if (screenAccess() !== 'granted') await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
+  return screenAccess();
+}
+
+async function desktopBehind(win: BrowserWindow): Promise<Backdrop | null> {
+  const at = win.getBounds();
+  const display = screen.getDisplayMatching(at);
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(display.size.width * GLASS_SCALE), height: Math.round(display.size.height * GLASS_SCALE) } });
+  const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
+  if (!source || source.thumbnail.isEmpty()) return null;
+  const k = source.thumbnail.getSize().width / display.bounds.width;
+  const x0 = Math.max(display.bounds.x, at.x - GLASS_PAD);
+  const y0 = Math.max(display.bounds.y, at.y - GLASS_PAD);
+  const x1 = Math.min(display.bounds.x + display.bounds.width, at.x + at.width + GLASS_PAD);
+  const y1 = Math.min(display.bounds.y + display.bounds.height, at.y + at.height + GLASS_PAD);
+  if (x1 <= x0 || y1 <= y0) return null;
+  const picture = source.thumbnail.crop({ x: Math.round((x0 - display.bounds.x) * k), y: Math.round((y0 - display.bounds.y) * k), width: Math.max(1, Math.round((x1 - x0) * k)), height: Math.max(1, Math.round((y1 - y0) * k)) });
+  return { url: `data:image/jpeg;base64,${picture.toJPEG(70).toString('base64')}`, width: x1 - x0, height: y1 - y0, left: at.x - x0, right: x1 - (at.x + at.width), top: at.y - y0, bottom: y1 - (at.y + at.height) };
 }
 
 const WIDTH = 440;
@@ -172,6 +215,24 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
     win.setAlwaysOnTop(true, 'screen-saver'); // above every other window, other apps' full-screen ones too
   }
   const wc = win.webContents;
+  const glassy = store.miniGlass();
+  let looking = false;
+  let hidden = false; // out of every screen capture, so that the picture of what is behind it never has the player in it
+  const look = glassy
+    ? setInterval(() => {
+        if (looking || win.isDestroyed() || !win.isVisible()) return;
+        if (screenAccess() !== 'granted') return void (hidden || wc.send('mini:backdrop', null)); // clear until allowed
+        if (!hidden) {
+          win.setContentProtection((hidden = true));
+          return; // a picture taken before this may have the player in it
+        }
+        looking = true;
+        desktopBehind(win)
+          .then((backdrop) => (win.isDestroyed() ? undefined : wc.send('mini:backdrop', backdrop)))
+          .catch((err: Error) => console.error(`mini player glass: ${err.message}`))
+          .finally(() => (looking = false));
+      }, GLASS_MS)
+    : undefined;
   wc.setIgnoreMenuShortcuts(true); // Ctrl+W and the like would act on a browser window behind it
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
   wc.on('will-navigate', (event) => event.preventDefault());
@@ -418,6 +479,7 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
     clearInterval(timer);
     clearInterval(pointer);
     clearInterval(watch);
+    clearInterval(look);
     clearInterval(drag);
     page.off('destroyed', close);
     if (current?.win === win) current = null;

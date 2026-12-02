@@ -20,7 +20,7 @@ import { applyAdblock, loadAdblock, unwatchAdblock, watchAdblock } from './adblo
 import { rank } from '../shared/palette';
 import { allowGoogleLogin } from './google-login';
 import { closePicker, focusPicker, pickProfile } from './profile-picker';
-import { closeAutoMiniPlayer, hasMiniPlayer, inMiniPlayer, openMiniPlayer, reopenMiniPlayer } from './mini-player';
+import { askScreenAccess, closeAutoMiniPlayer, hasMiniPlayer, inMiniPlayer, openMiniPlayer, reopenMiniPlayer, screenAccess } from './mini-player';
 import { addProfile, currentProfile, listProfiles, mustPickProfile, openProfile, relaunchArgs, removeProfile, updateProfile, useProfile, watchProfiles, whyKeep } from './profiles';
 import qrcode from 'qrcode-generator';
 import { downloadAction, downloadList, forgetDownloads, onDownloadsChange } from './downloads';
@@ -206,6 +206,7 @@ function snapshot({ tabs, groups, activeTab, pair }: Win): BrowserState {
     adblock: store.adblock(),
     lyrics: store.lyrics(),
     miniIsland: store.miniIsland(),
+    miniGlass: store.miniGlass(),
     media: tabs.some((t) => t.media && !t.sleeping),
     update,
     // Marked only once there is more than one to tell apart.
@@ -944,6 +945,14 @@ function registerIpc(): void {
     reopenMiniPlayer(); // an open one changes at once
     for (const win of windows) broadcast(win);
   });
+  onCommand('mini:glass', (_w, on) => {
+    if (typeof on !== 'boolean' || on === store.miniGlass()) return;
+    store.setMiniGlass(on);
+    reopenMiniPlayer(); // the window is made for it
+    for (const win of windows) broadcast(win);
+  });
+  onQuery('mini:glass-status', () => screenAccess());
+  onQuery('mini:glass-allow', () => askScreenAccess());
   onQuery('media:list', (w) => listMedia(w));
   onCommand('media:command', (w, id, command, value) => {
     const tab = findTab(w, id);

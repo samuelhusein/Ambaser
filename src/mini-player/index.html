@@ -7,7 +7,9 @@
   <link rel="stylesheet" href="mini-player.css">
 </head>
 <body>
+  <svg class="defs" width="0" height="0" aria-hidden="true"><filter id="bend" filterUnits="userSpaceOnUse" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage id="bend-map" x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="48" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
   <div class="glass">
+  <div id="backdrop" aria-hidden="true"><div class="bend"><img class="back" alt=""></div></div>
   <img id="glow" alt="" hidden>
   <div id="bar" aria-hidden="true"><img id="bar-art" alt="" hidden><span id="bar-title"></span><span class="bars"><i></i><i></i><i></i><i></i></span></div>
   <div id="lyrics-panel"><button id="back" aria-label="Back to the player"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7l7 7"/></svg>Back</button><div id="lyrics" tabindex="0" role="region" aria-label="Lyrics" hidden></div></div>
