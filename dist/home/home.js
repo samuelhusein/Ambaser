@@ -164,10 +164,13 @@ fetch('mybrowser://home/api/data')
   .then((data) => {
     document.documentElement.dataset.theme = data.theme;
     byId('incognito-note').hidden = !data.incognito;
-    name = data.home.name;
+    // First, so that nothing below can keep it from showing. An app started before the page could be set
+    // does not send "home" yet, and shows the page as it was.
+    applyWallpaper(data.wallpaper, data.wallpaperDay, data.wallpaperCredit);
+    const home = data.home ?? { name: '', clock: true, search: true, pinned: true, recent: true, shortcuts: true, recentCount: 6 };
+    name = home.name;
     tick();
-    showHome(data.home, data.incognito);
+    showHome(home, data.incognito);
     render(data.pinned, 'pinned', tile);
     render(data.recent, 'recent', row);
-    applyWallpaper(data.wallpaper, data.wallpaperDay, data.wallpaperCredit);
   });
