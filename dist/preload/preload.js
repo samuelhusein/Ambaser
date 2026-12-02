@@ -7,6 +7,11 @@ const api = {
     isWindows: process.platform === 'win32',
     windowAction: (action) => electron_1.ipcRenderer.send('window:action', action),
     newTab: (url) => electron_1.ipcRenderer.send('tab:new', typeof url === 'string' ? url : undefined),
+    toggleSplit: (id) => electron_1.ipcRenderer.send('split:toggle', typeof id === 'number' ? id : undefined),
+    rankPalette: (query, texts) => electron_1.ipcRenderer.invoke('palette:rank', JSON.stringify({ query, texts })),
+    onShowPalette: (callback) => {
+        electron_1.ipcRenderer.on('palette:show', () => callback());
+    },
     closeTab: (id) => electron_1.ipcRenderer.send('tab:close', id),
     openSettings: () => electron_1.ipcRenderer.send('settings:open'),
     dropTab: (id, drop) => electron_1.ipcRenderer.send('tab:drop', id, drop),

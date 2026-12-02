@@ -471,6 +471,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-wallpaper]')
   b.addEventListener('click', () => api.setAppearance({ ...appearance, wallpaper: b.dataset.wallpaper as typeof appearance.wallpaper }));
 }
 
+const paletteBox = document.getElementById('palette') as HTMLDivElement;
 let lastState: BrowserState | null = null;
 let hiddenIds: number[] = [];
 
@@ -810,7 +811,8 @@ function resizeChrome(): void {
   const menu = menuPanel.hidden ? 0 : Math.ceil(menuPanel.getBoundingClientRect().bottom) + 16;
   const media = mediaPanel.hidden ? 0 : Math.ceil(mediaPanel.getBoundingClientRect().bottom) + 16;
   const updating = updatePanel.hidden ? 0 : Math.ceil(updatePanel.getBoundingClientRect().bottom) + 16;
-  api.setDropdownHeight(panelOpen() ? 100000 : Math.max(dropdown, editor, preview, find, site, downloads, favmenu, updating, qr, profiles, menu, media));
+  const palette = paletteBox.hidden ? 0 : Math.ceil(paletteBox.getBoundingClientRect().bottom) + 16;
+  api.setDropdownHeight(panelOpen() ? 100000 : Math.max(palette, dropdown, editor, preview, find, site, downloads, favmenu, updating, qr, profiles, menu, media));
 }
 
 function drawDropdown(): void {
@@ -1192,7 +1194,7 @@ el.downloadsButton.addEventListener('click', () => {
 el.downloads.addEventListener('mouseenter', keepDownloads);
 // It never takes the place of something the user has open.
 api.onDownloadStarted(() => {
-  const busy = panelOpen() || items.length > 0 || document.activeElement === el.address || [el.editor, el.sitePanel, el.favmenu, updatePanel, qrPanel, profilesPanel, menuPanel, mediaPanel].some((e) => !e.hidden);
+  const busy = panelOpen() || items.length > 0 || document.activeElement === el.address || [el.editor, el.sitePanel, el.favmenu, updatePanel, qrPanel, profilesPanel, menuPanel, mediaPanel, paletteBox].some((e) => !e.hidden);
   if (busy || !el.downloads.hidden) return;
   openDownloads();
   closeDownloadsSoon();
@@ -1666,3 +1668,156 @@ profileDelete.addEventListener('click', async () => {
   if (editedProfile) await afterEdit(await api.removeProfile(editedProfile.id));
 });
 (document.getElementById('profile-cancel') as HTMLButtonElement).addEventListener('click', () => showEditor(null));
+
+// ---- Command palette: one box for tabs, commands and history ----
+const paletteInput = document.getElementById('palette-input') as HTMLInputElement;
+const paletteList = document.getElementById('palette-list') as HTMLDivElement;
+const PALETTE_ROWS = 9;
+
+interface PaletteItem {
+  icon: IconName;
+  favicon?: string | null;
+  title: string;
+  detail?: string;
+  hint?: string;
+  words: string[]; // what typing can find it by, besides the title
+  tab?: boolean; // goes to a tab
+  run: () => void;
+}
+
+const mod = api.isMac ? '⌘' : 'Ctrl+';
+function paletteCommands(): PaletteItem[] {
+  const state = lastState;
+  const command = (title: string, name: IconName, run: () => void, hint = '', words: string[] = []): PaletteItem => ({ icon: name, title, hint, words, run });
+  return [
+    command('New tab', 'plus', () => api.newTab(), `${mod}T`),
+    command('New incognito window', 'incognito', () => api.newIncognito(), `${mod}⇧N`, ['private']),
+    command(state?.split ? 'Close split view' : 'Split view', 'split', () => api.toggleSplit(), `${mod}\\`, ['side by side', 'two pages', 'dual']),
+    command('Show history', 'clock', () => openPanel(), api.isMac ? '⌘Y' : 'Ctrl+H'),
+    command('Settings', 'sliders', () => api.openSettings(), '', ['preferences', 'options']),
+    command('Downloads', 'download', () => openDownloads(), '', ['files']),
+    command(state?.adblock ? 'Turn off the ad blocker' : 'Turn on the ad blocker', 'shield', () => api.toggleAdblock(), '', ['ads', 'block']),
+    command(state?.isActivePinned ? 'Unpin this page' : 'Pin this page', 'star', () => api.togglePin(), `${mod}D`, ['favorite', 'bookmark']),
+    command('Reload page', 'reload', () => api.reload(), `${mod}R`, ['refresh']),
+    command('Go back', 'back', () => api.back(), `${mod}[`),
+    command('Go forward', 'forward', () => api.forward(), `${mod}]`),
+    command('Go to the home page', 'home', () => api.home(), `${mod}⇧H`),
+    command('Developer tools', 'code', () => api.toggleDevTools(), 'F12', ['inspect', 'console']),
+    command('Memory usage', 'memory', () => api.showMemory(), '', ['ram']),
+  ];
+}
+
+// Tabs, commands and, once something is typed, history; then what was typed as a search or an address.
+let paletteItems: PaletteItem[] = [];
+let paletteSelected = 0;
+let paletteAsk = 0; // the newest history lookup; an older answer arriving late is dropped
+
+function paletteTabs(typed: boolean): PaletteItem[] {
+  const state = lastState;
+  if (!state) return [];
+  return state.tabs.flatMap((tab) => {
+    const label = tab.title || tab.url;
+    const here = tab.id === state.activeId;
+    const items: PaletteItem[] = [{ icon: 'globe', favicon: tab.favicon, title: label, detail: tab.url, hint: here ? 'This tab' : 'Tab', words: [tab.url], tab: true, run: () => api.activateTab(tab.id) }];
+    // Splitting is offered for every other tab, once something is typed ("split" lists them).
+    if (typed && !here && !state.split) items.push({ icon: 'split', title: `Split view with ${label}`, detail: tab.url, words: ['split', 'side by side'], run: () => api.toggleSplit(tab.id) });
+    return items;
+  });
+}
+
+function drawPalette(): void {
+  const rows = paletteItems.map((item, index) => {
+    const row = document.createElement('div');
+    row.className = index === paletteSelected ? 'row selected' : 'row';
+    row.setAttribute('role', 'option');
+    row.addEventListener('mousemove', () => {
+      if (paletteSelected === index) return;
+      paletteList.children[paletteSelected]?.classList.remove('selected');
+      paletteSelected = index;
+      row.classList.add('selected');
+    });
+    row.addEventListener('click', () => runPalette(item));
+    const symbol = item.favicon ? favicon(`palette${item.favicon}`, item.favicon, '') : icon(item.icon);
+    row.append(menuIcon(symbol), menuText(item.title, item.detail ?? ''));
+    if (item.hint) row.append(span('row-hint', item.hint));
+    return row;
+  });
+  paletteList.replaceChildren(...rows);
+  paletteList.children[paletteSelected]?.scrollIntoView({ block: 'nearest' });
+  resizeChrome();
+}
+
+function showPalette(local: PaletteItem[], history: HistoryEntry[]): void {
+  const query = paletteInput.value.trim();
+  const pages: PaletteItem[] = history.map((entry) => ({ icon: 'clock', favicon: entry.favicon, title: entry.title || entry.url, detail: entry.url, hint: 'History', words: [], run: () => api.navigate(entry.url) }));
+  const found = [...local, ...pages].slice(0, PALETTE_ROWS - (query ? 1 : 0));
+  if (query) found.push({ icon: 'search', title: `Search or open “${query}”`, hint: 'Enter', words: [], run: () => api.navigate(query) });
+  paletteItems = found;
+  paletteSelected = 0;
+  drawPalette();
+}
+
+async function refreshPalette(): Promise<void> {
+  const ask = ++paletteAsk;
+  const query = paletteInput.value.trim();
+  const all = [...paletteTabs(query !== ''), ...paletteCommands()];
+  // With nothing typed, a few tabs and then the commands; the rest of the tabs are a keystroke away.
+  const base = query ? all : [...all.filter((i) => i.tab).slice(0, 4), ...all.filter((i) => !i.tab)];
+  const order = await api.rankPalette(query, base.map((item) => [item.title, ...item.words]));
+  if (ask !== paletteAsk || paletteBox.hidden) return;
+  const local = order.map((i) => base[i]).filter((item): item is PaletteItem => !!item);
+  showPalette(local, []); // what is here already shows, history follows
+  if (!query) return;
+  const history = await api.searchHistory(query).catch(() => [] as HistoryEntry[]);
+  if (ask === paletteAsk && !paletteBox.hidden) showPalette(local, history.slice(0, 5));
+}
+
+function openPalette(): void {
+  closePanel();
+  closeEditor();
+  closeDropdown();
+  closeFavmenu();
+  hidePreview();
+  closeFind();
+  for (const popup of [menuPanel, qrPanel, profilesPanel, mediaPanel, updatePanel]) closePop(popup);
+  closeDownloads();
+  paletteBox.hidden = false;
+  paletteInput.value = '';
+  void refreshPalette();
+  paletteInput.focus();
+}
+
+function closePalette(): void {
+  if (paletteBox.hidden) return;
+  paletteBox.hidden = true;
+  paletteAsk++;
+  resizeChrome();
+}
+
+function runPalette(item: PaletteItem | undefined): void {
+  if (!item) return;
+  closePalette();
+  api.focusPage(); // an action that wants the keyboard (a new tab's address bar) takes it back
+  item.run();
+}
+
+paletteInput.addEventListener('input', () => void refreshPalette());
+paletteInput.addEventListener('keydown', (event) => {
+  const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+  if (step) {
+    event.preventDefault();
+    paletteSelected = (paletteSelected + step + paletteItems.length) % Math.max(1, paletteItems.length);
+    drawPalette();
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    runPalette(paletteItems[paletteSelected]);
+  } else if (event.key === 'Escape') {
+    closePalette();
+    api.focusPage();
+  }
+});
+document.addEventListener('mousedown', (event) => {
+  if (!paletteBox.contains(event.target as Node)) closePalette();
+});
+window.addEventListener('blur', closePalette);
+api.onShowPalette(() => (paletteBox.hidden ? openPalette() : closePalette()));

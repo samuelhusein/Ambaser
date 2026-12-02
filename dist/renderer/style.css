@@ -407,6 +407,13 @@ select.field option:hover, select.field option:focus-visible { background: var(-
 #update-now { border-color: var(--accent); color: var(--accent); }
 
 .menu-panel { width: 220px; gap: 2px; max-height: none; }
+.palette { top: 56px; right: auto; left: 50%; translate: -50% 0; width: min(580px, calc(100vw - 32px)); max-height: 440px; /* not in vh: the chrome is only as tall as the bar until this panel asks for more */ gap: 6px; padding: 10px; }
+.palette > .field { flex: none; height: 36px; font-size: 14px; }
+.palette #palette-list { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
+.palette .row.selected { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.palette .row-hint { flex: none; color: var(--fg-dim); font-size: 11px; }
+.palette .note { padding: 8px var(--edge); }
+.tab.split { box-shadow: inset 0 -2px 0 var(--accent); }
 .menu-panel[hidden] { display: none; }
 .menu-panel .row { flex: none; width: 100%; gap: 10px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; }
 .menu-panel .row:hover { background: var(--hover); }

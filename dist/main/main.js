@@ -55,6 +55,7 @@ const updates_1 = require("./updates");
 const child_process_1 = require("child_process");
 const util_1 = require("util");
 const adblock_1 = require("./adblock");
+const palette_1 = require("../shared/palette");
 const google_login_1 = require("./google-login");
 const profile_picker_1 = require("./profile-picker");
 const mini_player_1 = require("./mini-player");
@@ -154,13 +155,28 @@ function layout(w) {
     chrome.setBounds({ x: 0, y: 0, width, height: Math.min(height, Math.max(CHROME_HEIGHT, dropdownHeight)) });
     chrome.setVisible(!w.pageFullscreen);
     if (activeTab && w.pageFullscreen) {
+        for (const tab of w.pair ?? [])
+            if (tab !== activeTab)
+                tab.view.setVisible(false);
         activeTab.view.setVisible(true);
         activeTab.view.setBounds({ x: 0, y: 0, width, height });
     }
     else if (activeTab) {
         // Hidden under the full-height history panel, so its glass shows the desktop blur and not the page.
-        activeTab.view.setVisible(dropdownHeight < height);
-        activeTab.view.setBounds({ x: 0, y: CHROME_HEIGHT, width, height: Math.max(0, height - CHROME_HEIGHT) });
+        const shown = dropdownHeight < height;
+        const body = { y: CHROME_HEIGHT, height: Math.max(0, height - CHROME_HEIGHT) };
+        if (w.pair) {
+            // The window's glass shows through the one pixel between the two pages.
+            const half = Math.floor(width / 2);
+            w.pair.forEach((tab, side) => {
+                tab.view.setVisible(shown);
+                tab.view.setBounds({ x: side ? half + 1 : 0, ...body, width: side ? width - half - 1 : half - 1 });
+            });
+        }
+        else {
+            activeTab.view.setVisible(shown);
+            activeTab.view.setBounds({ x: 0, ...body, width });
+        }
     }
 }
 const hostOf = (url) => (/^https?:/.test(url) && URL.canParse(url) ? new URL(url).host : '');
@@ -179,11 +195,11 @@ function updateDockBadge() {
     const total = [...unreadByHost(windows.flatMap((w) => w.tabs)).values()].reduce((sum, n) => sum + n, 0);
     electron_1.app.dock?.setBadge(total ? String(total) : '');
 }
-function snapshot({ tabs, groups, activeTab }) {
+function snapshot({ tabs, groups, activeTab, pair }) {
     const unread = unreadByHost(tabs);
     return {
         isActivePinned: activeTab ? store_1.store.isPinned(activeTab.url) : false,
-        tabs: tabs.map((t) => ({ id: t.id, groupId: t.groupId, title: t.settings ? 'Settings' : t.title, url: (0, url_1.displayUrl)(t.url), favicon: t.favicon, loading: t.loading, sleeping: t.sleeping, unread: unreadOf(t), muted: t.view.webContents.isAudioMuted(), audible: t.view.webContents.isCurrentlyAudible() })),
+        tabs: tabs.map((t) => ({ id: t.id, groupId: t.groupId, title: t.settings ? 'Settings' : t.title, url: (0, url_1.displayUrl)(t.url), favicon: t.favicon, loading: t.loading, sleeping: t.sleeping, unread: unreadOf(t), muted: t.view.webContents.isAudioMuted(), audible: t.view.webContents.isCurrentlyAudible(), split: pair?.includes(t) ?? false })),
         favorites: store_1.store.pinned().map((site) => ({
             url: site.url,
             title: (0, url_1.withoutUnread)(site.title),
@@ -202,6 +218,7 @@ function snapshot({ tabs, groups, activeTab }) {
         // Marked only once there is more than one to tell apart.
         profile: (0, profiles_1.listProfiles)().length > 1 ? (0, profiles_1.currentProfile)() : null,
         activeId: activeTab ? activeTab.id : null,
+        split: pair !== null,
         isActiveSettings: activeTab?.settings ?? false,
         canGoBack: activeTab ? activeTab.view.webContents.navigationHistory.canGoBack() : false,
         canGoForward: activeTab ? activeTab.view.webContents.navigationHistory.canGoForward() : false,
@@ -237,9 +254,70 @@ async function deleteProfile(w, id) {
     showProfiles();
     return error;
 }
+// Back to one page. The active tab stays; the other one is only taken off the window, it keeps its page.
+function endSplit(w) {
+    if (!w.pair)
+        return;
+    for (const tab of w.pair)
+        if (tab !== w.activeTab)
+            w.win.contentView.removeChildView(tab.view);
+    w.pair = null;
+}
+function startSplit(w, left, right, active) {
+    for (const tab of [left, right]) {
+        if (tab.sleeping)
+            wake(tab);
+        if (tab !== active)
+            w.win.contentView.addChildView(tab.view);
+    }
+    w.pair = [left, right];
+    w.activeTab = active;
+    w.pageFullscreen = false;
+    w.win.contentView.addChildView(w.chrome); // keep the chrome on top so the dropdown is not hidden
+    layout(w);
+    broadcast(w);
+}
+// Shows another tab beside this one: the given tab, or else the next one (a new tab when there is no other).
+function toggleSplit(w, id) {
+    const current = w.activeTab;
+    if (!current)
+        return;
+    if (w.pair) {
+        endSplit(w);
+        layout(w);
+        broadcast(w);
+        return;
+    }
+    if (current.settings)
+        return; // the settings panel belongs to the chrome, not to a page
+    const at = w.tabs.indexOf(current);
+    let partner = w.tabs.find((t) => t.id === id) ?? [...w.tabs.slice(at + 1), ...w.tabs.slice(0, at)].find((t) => !t.settings);
+    if (partner === current || partner?.settings)
+        return;
+    if (!partner) {
+        createTab(w, url_1.HOME_URL); // takes the active place; the page that was there goes to the left
+        partner = w.activeTab ?? undefined;
+        if (!partner || partner === current)
+            return; // the tab limit
+        startSplit(w, current, partner, partner);
+        return;
+    }
+    current.lastActive = partner.lastActive = Date.now();
+    startSplit(w, current, partner, current);
+}
 function activate(w, tab) {
     if (w.activeTab === tab)
         return;
+    // Moving between the two pages of a split view changes which one the address bar follows, nothing else.
+    if (w.pair?.includes(tab) && w.activeTab && w.pair.includes(w.activeTab)) {
+        w.activeTab.lastActive = Date.now();
+        w.activeTab = tab;
+        broadcast(w);
+        if (!tab.settings)
+            tab.view.webContents.focus();
+        return;
+    }
+    endSplit(w);
     if (w.activeTab) {
         w.activeTab.lastActive = Date.now();
         w.win.contentView.removeChildView(w.activeTab.view);
@@ -267,7 +345,7 @@ const SHORT_SLEEP_AFTER_MS = 60 * 1000; // while memory is short, a tab left for
 function sleepTab(w, tab, after = SLEEP_AFTER_MS) {
     const wc = tab.view.webContents;
     const idle = Date.now() - tab.lastActive > after;
-    const keep = tab === w.activeTab || tab.sleeping || tab.loading || !idle || wc.isCurrentlyAudible() || wc.isDevToolsOpened() || (0, mini_player_1.inMiniPlayer)(wc) || !/^https?:/.test(tab.url);
+    const keep = tab === w.activeTab || w.pair?.includes(tab) || tab.sleeping || tab.loading || !idle || wc.isCurrentlyAudible() || wc.isDevToolsOpened() || (0, mini_player_1.inMiniPlayer)(wc) || !/^https?:/.test(tab.url);
     // Chat and mail stay awake, or new messages would stop showing up.
     if (keep || (0, permissions_1.allowsNotifications)(wc.session, tab.url) || unreadOf(tab) || hostOf(tab.url) === 'web.whatsapp.com')
         return false;
@@ -439,6 +517,7 @@ function showTabMenu(w, tab) {
                 wc.setAudioMuted(!wc.isAudioMuted());
                 broadcast(w);
             } },
+        { label: w.pair ? 'Close split view' : tab === w.activeTab ? 'Split view' : 'Show beside the current tab', enabled: !tab.settings && !w.activeTab?.settings, click: () => toggleSplit(w, tab === w.activeTab ? undefined : tab.id) },
         { type: 'separator' },
         { label: 'Close tab', click: () => closeTab(w, tab.id) },
         { label: 'Close other tabs', enabled: w.tabs.length > 1, click: () => closeMany(w, w.tabs.filter((t) => t !== tab)) },
@@ -452,6 +531,10 @@ function closeTab(w, id) {
     if (index === -1)
         return;
     const [tab] = tabs.splice(index, 1);
+    if (w.pair?.includes(tab)) {
+        endSplit(w); // the page left over fills the window
+        layout(w);
+    }
     if (w.activeTab === tab) {
         win.contentView.removeChildView(tab.view);
         w.activeTab = null;
@@ -486,6 +569,11 @@ function createTab(w, url, groupId = null, settings = false) {
     tabs.push(tab);
     (0, groups_1.moveToGroup)(tabs, tab, groupId);
     const wc = view.webContents;
+    // A click on a page of the split view makes it the one the address bar and the shortcuts act on.
+    wc.on('focus', () => {
+        if (w.pair?.includes(tab) && w.activeTab !== tab)
+            activate(w, tab);
+    });
     // Only http, https, about:blank and our own pages may load, and websites cannot send you to our pages.
     const allowed = (target) => (0, url_1.isAllowedUrl)(target) && (!(0, url_1.isAppUrl)(target) || (0, url_1.isAppUrl)(wc.getURL()));
     const guard = (event, target) => {
@@ -841,6 +929,13 @@ function pageQr(w) {
     }
 }
 function registerIpc() {
+    onQuery('palette:rank', (_w, json) => {
+        const { query, texts } = JSON.parse(json);
+        if (typeof query !== 'string' || !Array.isArray(texts) || texts.length > 500)
+            return [];
+        const lists = texts.map((t) => (Array.isArray(t) ? t.filter((x) => typeof x === 'string').map((x) => x.slice(0, 300)) : []));
+        return (0, palette_1.rank)(query.slice(0, 200), lists.map((_, i) => i), (i) => lists[i]).map((r) => r.item);
+    });
     onQuery('page:qr', (w) => pageQr(w));
     onQuery('profiles:list', () => ({ current: (0, profiles_1.currentProfile)().id, profiles: (0, profiles_1.listProfiles)() }));
     onQuery('profiles:open', (_w, id) => (0, profiles_1.openProfile)(id));
@@ -929,6 +1024,7 @@ function registerIpc() {
     onCommand('page:devtools', ({ activeTab }) => activeTab?.view.webContents.toggleDevTools());
     onCommand('memory:show', memoryReport);
     onCommand('tab:close', (w, id) => closeTab(w, Number(id)));
+    onCommand('split:toggle', (w, id) => toggleSplit(w, typeof id === 'number' ? id : undefined));
     // Settings get a tab of their own: the one already showing them, an empty one in front, or a new one.
     onCommand('settings:open', (w) => {
         const open = w.tabs.find((t) => t.settings);
@@ -1191,7 +1287,7 @@ function createWindow(incognito = false, saved = []) {
     const chrome = new electron_1.WebContentsView({ webPreferences: chromePreferences });
     // A partition without "persist:" lives in memory only.
     const partition = incognito ? `incognito-${++incognitoCount}` : WEB_PARTITION;
-    const w = { win, chrome, tabs: [], groups: [], activeTab: null, dropdownHeight: 0, incognito, partition, away: false, pageFullscreen: false, finding: false, closed: [] };
+    const w = { win, chrome, tabs: [], groups: [], activeTab: null, dropdownHeight: 0, incognito, partition, away: false, pageFullscreen: false, finding: false, closed: [], pair: null };
     (0, app_pages_1.registerPages)(partition);
     (0, permissions_1.guardPermissions)(partition);
     (0, web_features_1.watchDownloads)(partition, () => {
@@ -1393,6 +1489,8 @@ function buildMenu() {
                 { type: 'separator' },
                 { label: 'Open Address Bar', accelerator: 'CmdOrCtrl+L', click: toChrome('address:focus') },
                 { label: 'Find in Page', accelerator: 'CmdOrCtrl+F', click: toChrome('find:show') },
+                { label: 'Command Palette…', accelerator: 'CmdOrCtrl+K', click: toChrome('palette:show') },
+                { label: 'Split View', accelerator: 'CmdOrCtrl+\\', click: onWindow((w) => toggleSplit(w)) },
                 { label: 'Next Tab', accelerator: 'Ctrl+Tab', click: stepTab(1) },
                 { label: 'Previous Tab', accelerator: 'Ctrl+Shift+Tab', click: stepTab(-1) },
                 {

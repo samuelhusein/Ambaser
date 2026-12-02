@@ -109,6 +109,7 @@ const ICONS = {
     rewind: 'M11 7l-7 5l7 5zM20 7l-7 5l7 5z',
     fastforward: 'M13 7l7 5l-7 5zM4 7l7 5l-7 5z',
     pip: 'M3 5h18v14H3zM12 12h6v4h-6z',
+    split: 'M4 5h16v14H4zM12 5v14',
     memory: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
 };
 function icon(name) {
@@ -254,7 +255,7 @@ function badge(count) {
 }
 function tabElement(tab, active) {
     const row = document.createElement('div');
-    row.className = (active ? 'tab active' : 'tab') + (tab.sleeping ? ' sleeping' : '');
+    row.className = (active ? 'tab active' : 'tab') + (tab.sleeping ? ' sleeping' : '') + (tab.split ? ' split' : '');
     row.dataset.tab = String(tab.id);
     // The active tab is already on screen, so it gets no preview.
     row.addEventListener('mouseenter', () => (active ? hidePreview() : hoverTab(tab)));
@@ -436,6 +437,7 @@ for (const b of document.querySelectorAll('[data-theme-choice]')) {
 for (const b of document.querySelectorAll('[data-wallpaper]')) {
     b.addEventListener('click', () => api.setAppearance({ ...appearance, wallpaper: b.dataset.wallpaper }));
 }
+const paletteBox = document.getElementById('palette');
 let lastState = null;
 let hiddenIds = [];
 // Tabs that do not fit are left out of the strip and counted on the "+N" button. The active tab always stays.
@@ -768,7 +770,8 @@ function resizeChrome() {
     const menu = menuPanel.hidden ? 0 : Math.ceil(menuPanel.getBoundingClientRect().bottom) + 16;
     const media = mediaPanel.hidden ? 0 : Math.ceil(mediaPanel.getBoundingClientRect().bottom) + 16;
     const updating = updatePanel.hidden ? 0 : Math.ceil(updatePanel.getBoundingClientRect().bottom) + 16;
-    api.setDropdownHeight(panelOpen() ? 100000 : Math.max(dropdown, editor, preview, find, site, downloads, favmenu, updating, qr, profiles, menu, media));
+    const palette = paletteBox.hidden ? 0 : Math.ceil(paletteBox.getBoundingClientRect().bottom) + 16;
+    api.setDropdownHeight(panelOpen() ? 100000 : Math.max(palette, dropdown, editor, preview, find, site, downloads, favmenu, updating, qr, profiles, menu, media));
 }
 function drawDropdown() {
     el.dropdown.replaceChildren(...items.map(suggestionElement));
@@ -1152,7 +1155,7 @@ el.downloadsButton.addEventListener('click', () => {
 el.downloads.addEventListener('mouseenter', keepDownloads);
 // It never takes the place of something the user has open.
 api.onDownloadStarted(() => {
-    const busy = panelOpen() || items.length > 0 || document.activeElement === el.address || [el.editor, el.sitePanel, el.favmenu, updatePanel, qrPanel, profilesPanel, menuPanel, mediaPanel].some((e) => !e.hidden);
+    const busy = panelOpen() || items.length > 0 || document.activeElement === el.address || [el.editor, el.sitePanel, el.favmenu, updatePanel, qrPanel, profilesPanel, menuPanel, mediaPanel, paletteBox].some((e) => !e.hidden);
     if (busy || !el.downloads.hidden)
         return;
     openDownloads();
@@ -1628,3 +1631,148 @@ profileDelete.addEventListener('click', async () => {
         await afterEdit(await api.removeProfile(editedProfile.id));
 });
 document.getElementById('profile-cancel').addEventListener('click', () => showEditor(null));
+// ---- Command palette: one box for tabs, commands and history ----
+const paletteInput = document.getElementById('palette-input');
+const paletteList = document.getElementById('palette-list');
+const PALETTE_ROWS = 9;
+const mod = api.isMac ? '⌘' : 'Ctrl+';
+function paletteCommands() {
+    const state = lastState;
+    const command = (title, name, run, hint = '', words = []) => ({ icon: name, title, hint, words, run });
+    return [
+        command('New tab', 'plus', () => api.newTab(), `${mod}T`),
+        command('New incognito window', 'incognito', () => api.newIncognito(), `${mod}⇧N`, ['private']),
+        command(state?.split ? 'Close split view' : 'Split view', 'split', () => api.toggleSplit(), `${mod}\\`, ['side by side', 'two pages', 'dual']),
+        command('Show history', 'clock', () => openPanel(), api.isMac ? '⌘Y' : 'Ctrl+H'),
+        command('Settings', 'sliders', () => api.openSettings(), '', ['preferences', 'options']),
+        command('Downloads', 'download', () => openDownloads(), '', ['files']),
+        command(state?.adblock ? 'Turn off the ad blocker' : 'Turn on the ad blocker', 'shield', () => api.toggleAdblock(), '', ['ads', 'block']),
+        command(state?.isActivePinned ? 'Unpin this page' : 'Pin this page', 'star', () => api.togglePin(), `${mod}D`, ['favorite', 'bookmark']),
+        command('Reload page', 'reload', () => api.reload(), `${mod}R`, ['refresh']),
+        command('Go back', 'back', () => api.back(), `${mod}[`),
+        command('Go forward', 'forward', () => api.forward(), `${mod}]`),
+        command('Go to the home page', 'home', () => api.home(), `${mod}⇧H`),
+        command('Developer tools', 'code', () => api.toggleDevTools(), 'F12', ['inspect', 'console']),
+        command('Memory usage', 'memory', () => api.showMemory(), '', ['ram']),
+    ];
+}
+// Tabs, commands and, once something is typed, history; then what was typed as a search or an address.
+let paletteItems = [];
+let paletteSelected = 0;
+let paletteAsk = 0; // the newest history lookup; an older answer arriving late is dropped
+function paletteTabs(typed) {
+    const state = lastState;
+    if (!state)
+        return [];
+    return state.tabs.flatMap((tab) => {
+        const label = tab.title || tab.url;
+        const here = tab.id === state.activeId;
+        const items = [{ icon: 'globe', favicon: tab.favicon, title: label, detail: tab.url, hint: here ? 'This tab' : 'Tab', words: [tab.url], tab: true, run: () => api.activateTab(tab.id) }];
+        // Splitting is offered for every other tab, once something is typed ("split" lists them).
+        if (typed && !here && !state.split)
+            items.push({ icon: 'split', title: `Split view with ${label}`, detail: tab.url, words: ['split', 'side by side'], run: () => api.toggleSplit(tab.id) });
+        return items;
+    });
+}
+function drawPalette() {
+    const rows = paletteItems.map((item, index) => {
+        const row = document.createElement('div');
+        row.className = index === paletteSelected ? 'row selected' : 'row';
+        row.setAttribute('role', 'option');
+        row.addEventListener('mousemove', () => {
+            if (paletteSelected === index)
+                return;
+            paletteList.children[paletteSelected]?.classList.remove('selected');
+            paletteSelected = index;
+            row.classList.add('selected');
+        });
+        row.addEventListener('click', () => runPalette(item));
+        const symbol = item.favicon ? favicon(`palette${item.favicon}`, item.favicon, '') : icon(item.icon);
+        row.append(menuIcon(symbol), menuText(item.title, item.detail ?? ''));
+        if (item.hint)
+            row.append(span('row-hint', item.hint));
+        return row;
+    });
+    paletteList.replaceChildren(...rows);
+    paletteList.children[paletteSelected]?.scrollIntoView({ block: 'nearest' });
+    resizeChrome();
+}
+function showPalette(local, history) {
+    const query = paletteInput.value.trim();
+    const pages = history.map((entry) => ({ icon: 'clock', favicon: entry.favicon, title: entry.title || entry.url, detail: entry.url, hint: 'History', words: [], run: () => api.navigate(entry.url) }));
+    const found = [...local, ...pages].slice(0, PALETTE_ROWS - (query ? 1 : 0));
+    if (query)
+        found.push({ icon: 'search', title: `Search or open “${query}”`, hint: 'Enter', words: [], run: () => api.navigate(query) });
+    paletteItems = found;
+    paletteSelected = 0;
+    drawPalette();
+}
+async function refreshPalette() {
+    const ask = ++paletteAsk;
+    const query = paletteInput.value.trim();
+    const all = [...paletteTabs(query !== ''), ...paletteCommands()];
+    // With nothing typed, a few tabs and then the commands; the rest of the tabs are a keystroke away.
+    const base = query ? all : [...all.filter((i) => i.tab).slice(0, 4), ...all.filter((i) => !i.tab)];
+    const order = await api.rankPalette(query, base.map((item) => [item.title, ...item.words]));
+    if (ask !== paletteAsk || paletteBox.hidden)
+        return;
+    const local = order.map((i) => base[i]).filter((item) => !!item);
+    showPalette(local, []); // what is here already shows, history follows
+    if (!query)
+        return;
+    const history = await api.searchHistory(query).catch(() => []);
+    if (ask === paletteAsk && !paletteBox.hidden)
+        showPalette(local, history.slice(0, 5));
+}
+function openPalette() {
+    closePanel();
+    closeEditor();
+    closeDropdown();
+    closeFavmenu();
+    hidePreview();
+    closeFind();
+    for (const popup of [menuPanel, qrPanel, profilesPanel, mediaPanel, updatePanel])
+        closePop(popup);
+    closeDownloads();
+    paletteBox.hidden = false;
+    paletteInput.value = '';
+    void refreshPalette();
+    paletteInput.focus();
+}
+function closePalette() {
+    if (paletteBox.hidden)
+        return;
+    paletteBox.hidden = true;
+    paletteAsk++;
+    resizeChrome();
+}
+function runPalette(item) {
+    if (!item)
+        return;
+    closePalette();
+    api.focusPage(); // an action that wants the keyboard (a new tab's address bar) takes it back
+    item.run();
+}
+paletteInput.addEventListener('input', () => void refreshPalette());
+paletteInput.addEventListener('keydown', (event) => {
+    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+    if (step) {
+        event.preventDefault();
+        paletteSelected = (paletteSelected + step + paletteItems.length) % Math.max(1, paletteItems.length);
+        drawPalette();
+    }
+    else if (event.key === 'Enter') {
+        event.preventDefault();
+        runPalette(paletteItems[paletteSelected]);
+    }
+    else if (event.key === 'Escape') {
+        closePalette();
+        api.focusPage();
+    }
+});
+document.addEventListener('mousedown', (event) => {
+    if (!paletteBox.contains(event.target))
+        closePalette();
+});
+window.addEventListener('blur', closePalette);
+api.onShowPalette(() => (paletteBox.hidden ? openPalette() : closePalette()));

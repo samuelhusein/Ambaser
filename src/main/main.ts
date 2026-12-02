@@ -17,6 +17,7 @@ import { gitUpdate } from './updates';
 import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { applyAdblock, loadAdblock, unwatchAdblock, watchAdblock } from './adblock';
+import { rank } from '../shared/palette';
 import { allowGoogleLogin } from './google-login';
 import { closePicker, focusPicker, pickProfile } from './profile-picker';
 import { closeAutoMiniPlayer, hasMiniPlayer, inMiniPlayer, openMiniPlayer, reopenMiniPlayer } from './mini-player';
@@ -878,6 +879,12 @@ function pageQr(w: Win): { url: string; image: string | null } | null {
 }
 
 function registerIpc(): void {
+  onQuery('palette:rank', (_w, json) => {
+    const { query, texts } = JSON.parse(json) as { query: unknown; texts: unknown };
+    if (typeof query !== 'string' || !Array.isArray(texts) || texts.length > 500) return [];
+    const lists = texts.map((t) => (Array.isArray(t) ? t.filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 300)) : []));
+    return rank(query.slice(0, 200), lists.map((_, i) => i), (i) => lists[i]).map((r) => r.item);
+  });
   onQuery('page:qr', (w) => pageQr(w));
   onQuery('profiles:list', () => ({ current: currentProfile().id, profiles: listProfiles() }));
   onQuery('profiles:open', (_w, id) => openProfile(id));
@@ -1370,6 +1377,7 @@ function buildMenu(): void {
           { type: 'separator' },
           { label: 'Open Address Bar', accelerator: 'CmdOrCtrl+L', click: toChrome('address:focus') },
           { label: 'Find in Page', accelerator: 'CmdOrCtrl+F', click: toChrome('find:show') },
+          { label: 'Command Palette…', accelerator: 'CmdOrCtrl+K', click: toChrome('palette:show') },
           { label: 'Split View', accelerator: 'CmdOrCtrl+\\', click: onWindow((w) => toggleSplit(w)) },
           { label: 'Next Tab', accelerator: 'Ctrl+Tab', click: stepTab(1) },
           { label: 'Previous Tab', accelerator: 'Ctrl+Shift+Tab', click: stepTab(-1) },

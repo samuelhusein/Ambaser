@@ -8,6 +8,10 @@ const api: BrowserApi = {
   windowAction: (action: WindowAction) => ipcRenderer.send('window:action', action),
   newTab: (url?: string) => ipcRenderer.send('tab:new', typeof url === 'string' ? url : undefined),
   toggleSplit: (id?: number) => ipcRenderer.send('split:toggle', typeof id === 'number' ? id : undefined),
+  rankPalette: (query: string, texts: string[][]) => ipcRenderer.invoke('palette:rank', JSON.stringify({ query, texts })),
+  onShowPalette: (callback: () => void) => {
+    ipcRenderer.on('palette:show', () => callback());
+  },
   closeTab: (id: number) => ipcRenderer.send('tab:close', id),
   openSettings: () => ipcRenderer.send('settings:open'),
   dropTab: (id: number, drop: TabDrop) => ipcRenderer.send('tab:drop', id, drop),

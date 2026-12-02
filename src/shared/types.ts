@@ -141,6 +141,9 @@ export interface DownloadInfo {
 export interface BrowserApi {
   // Shows another tab beside this one (the next tab, or the one given), or goes back to one when it is already split.
   toggleSplit(id?: number): void;
+  onShowPalette(callback: () => void): void;
+  // The positions of the entries that match what was typed, best first. Each entry is the texts it can be found by.
+  rankPalette(query: string, texts: string[][]): Promise<number[]>;
   // null for pages without a web address.
   pageQr(): Promise<PageQr | null>;
   listProfiles(): Promise<{ current: string; profiles: Profile[] }>;
