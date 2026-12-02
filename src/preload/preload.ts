@@ -7,6 +7,7 @@ const api: BrowserApi = {
   isWindows: process.platform === 'win32',
   windowAction: (action: WindowAction) => ipcRenderer.send('window:action', action),
   newTab: (url?: string) => ipcRenderer.send('tab:new', typeof url === 'string' ? url : undefined),
+  toggleSplit: (id?: number) => ipcRenderer.send('split:toggle', typeof id === 'number' ? id : undefined),
   closeTab: (id: number) => ipcRenderer.send('tab:close', id),
   openSettings: () => ipcRenderer.send('settings:open'),
   dropTab: (id: number, drop: TabDrop) => ipcRenderer.send('tab:drop', id, drop),

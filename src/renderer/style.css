@@ -407,6 +407,7 @@ select.field option:hover, select.field option:focus-visible { background: var(-
 #update-now { border-color: var(--accent); color: var(--accent); }
 
 .menu-panel { width: 220px; gap: 2px; max-height: none; }
+.tab.split { box-shadow: inset 0 -2px 0 var(--accent); }
 .menu-panel[hidden] { display: none; }
 .menu-panel .row { flex: none; width: 100%; gap: 10px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; }
 .menu-panel .row:hover { background: var(--hover); }

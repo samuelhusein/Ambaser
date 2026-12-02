@@ -22,6 +22,7 @@ export interface TabState {
   unread: number; // from the page title
   muted: boolean;
   audible: boolean;
+  split: boolean; // shown beside the other tab of the split view
 }
 
 export interface BrowserState {
@@ -35,6 +36,7 @@ export interface BrowserState {
   update: UpdateInfo | null; // a newer version exists on GitHub
   profile: Profile | null; // the one in use; null while there is only one
   activeId: number | null;
+  split: boolean; // two tabs are shown side by side
   isActiveSettings: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
@@ -137,6 +139,8 @@ export interface DownloadInfo {
 }
 
 export interface BrowserApi {
+  // Shows another tab beside this one (the next tab, or the one given), or goes back to one when it is already split.
+  toggleSplit(id?: number): void;
   // null for pages without a web address.
   pageQr(): Promise<PageQr | null>;
   listProfiles(): Promise<{ current: string; profiles: Profile[] }>;

@@ -134,6 +134,7 @@ const ICONS = {
   rewind: 'M11 7l-7 5l7 5zM20 7l-7 5l7 5z',
   fastforward: 'M13 7l7 5l-7 5zM4 7l7 5l-7 5z',
   pip: 'M3 5h18v14H3zM12 12h6v4h-6z',
+  split: 'M4 5h16v14H4zM12 5v14',
   memory: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
 };
 type IconName = keyof typeof ICONS;
@@ -289,7 +290,7 @@ function badge(count: number): HTMLSpanElement {
 
 function tabElement(tab: TabState, active: boolean): HTMLDivElement {
   const row = document.createElement('div');
-  row.className = (active ? 'tab active' : 'tab') + (tab.sleeping ? ' sleeping' : '');
+  row.className = (active ? 'tab active' : 'tab') + (tab.sleeping ? ' sleeping' : '') + (tab.split ? ' split' : '');
   row.dataset.tab = String(tab.id);
   // The active tab is already on screen, so it gets no preview.
   row.addEventListener('mouseenter', () => (active ? hidePreview() : hoverTab(tab)));
