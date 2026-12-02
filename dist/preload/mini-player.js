@@ -4,7 +4,7 @@ const electron_1 = require("electron");
 // All the mini player's own page gets. The main process listens on that window only.
 electron_1.contextBridge.exposeInMainWorld('miniPlayer', {
     onUpdate: (callback) => {
-        electron_1.ipcRenderer.on('mini:update', (_event, media, theme, lyricsOn, sound) => callback(media, theme, lyricsOn, sound));
+        electron_1.ipcRenderer.on('mini:update', (_event, media, theme, lyricsOn, sound, accent) => callback(media, theme, lyricsOn, sound, accent));
     },
     command: (command, value) => electron_1.ipcRenderer.send('mini:command', command, value ?? 0),
     // The computer's volume, where onUpdate gave it.

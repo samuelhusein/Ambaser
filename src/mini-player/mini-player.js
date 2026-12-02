@@ -336,41 +336,14 @@ if (query.has('island')) {
   miniPlayer.onExpand((expanded) => page.toggle('expanded', expanded));
 }
 
-// Both styles have the cover itself behind them, blurred, as a glow. The island also takes one colour of it for
-// the equalizer. Reading the colour needs the picture's server to allow it; without that the theme's stays.
+// Both styles have the cover itself behind them, blurred, as a glow. The colour that follows the cover is read
+// by the main process (a picture's server may refuse the page's read of its pixels); without one the theme's stays.
 const glow = get('glow');
 glow.addEventListener('error', () => (glow.hidden = true));
 function tint(artwork) {
-  const root = document.documentElement;
   glow.hidden = !artwork;
   if (artwork) glow.src = artwork;
   else glow.removeAttribute('src');
-  if (!root.classList.contains('island')) return;
-  root.style.removeProperty('--accent'); // back to the theme's;
-  if (!artwork) return;
-  const picture = new Image();
-  picture.crossOrigin = 'anonymous';
-  picture.addEventListener('load', () => {
-    if (art.dataset.src !== artwork) return; // the next song's by now
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 16;
-    const context = canvas.getContext('2d');
-    context.drawImage(picture, 0, 0, 16, 16);
-    const { data } = context.getImageData(0, 0, 16, 16);
-    // The more colourful a pixel, the more it counts, so that a black or white border does not wash it out.
-    const sum = [0, 0, 0];
-    let total = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      const rgb = [data[i], data[i + 1], data[i + 2]];
-      const weight = (Math.max(...rgb) - Math.min(...rgb)) ** 2 + 1;
-      rgb.forEach((value, channel) => (sum[channel] += value * weight));
-      total += weight;
-    }
-    const mean = sum.map((value) => value / total);
-    const lift = 235 / Math.max(...mean, 1); // bright enough to see on black
-    root.style.setProperty('--accent', `rgb(${mean.map((value) => Math.round(value * lift)).join(' ')})`);
-  });
-  picture.src = artwork;
 }
 
 // A title or artist too long for its place fades out on the right, and runs round like a signboard under
@@ -399,7 +372,9 @@ const sized = new ResizeObserver((entries) => entries.forEach((entry) => measure
 for (const id of ['title', 'artist']) sized.observe(get(id));
 
 // null: the page has no player now, for example between two pages.
-miniPlayer.onUpdate((media, theme, lyricsOn, system) => {
+miniPlayer.onUpdate((media, theme, lyricsOn, system, accent) => {
+  if (accent) document.documentElement.style.setProperty('--accent', accent);
+  else document.documentElement.style.removeProperty('--accent');
   sound = system;
   document.documentElement.dataset.theme = theme;
   song = media;

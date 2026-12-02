@@ -43,6 +43,31 @@ const path = __importStar(require("path"));
 const lyrics_1 = require("../shared/lyrics");
 const store_1 = require("./store");
 const system_volume_1 = require("./system-volume");
+// One colour of the cover, read here and not in the page: a picture's server may refuse the page's read of its pixels.
+async function coverColour(session, url) {
+    try {
+        const bytes = Buffer.from(await (await session.fetch(url)).arrayBuffer());
+        const { width, height } = electron_1.nativeImage.createFromBuffer(bytes).getSize();
+        if (!width || !height)
+            return '';
+        const data = electron_1.nativeImage.createFromBuffer(bytes).resize({ width: 16, height: 16 }).toBitmap(); // B, G, R, A
+        // The more colourful a pixel, the more it counts, so that a black or white border does not wash it out.
+        const sum = [0, 0, 0];
+        let total = 0;
+        for (let i = 0; i + 3 < data.length; i += 4) {
+            const rgb = [data[i + 2], data[i + 1], data[i]];
+            const weight = (Math.max(...rgb) - Math.min(...rgb)) ** 2 + 1;
+            rgb.forEach((value, channel) => (sum[channel] += value * weight));
+            total += weight;
+        }
+        const mean = sum.map((value) => value / total);
+        const lift = 235 / Math.max(...mean, 1); // bright enough to see on black
+        return `rgb(${mean.map((value) => Math.round(value * lift)).join(' ')})`;
+    }
+    catch {
+        return ''; // the theme's colour stays
+    }
+}
 const WIDTH = 440;
 const HEIGHT = 112;
 // The window style's sizes, largest first; also in mini-player.css. The island has only the first.
@@ -185,6 +210,8 @@ function openMiniPlayer(parent, page, player, auto) {
     let soundAt = 0; // when it was last read; 0 reads it at once
     let expanded = false; // the island is open
     let over = false; // the pointer is on the window style
+    let accent = ''; // of the cover now playing; '' until read, or when it cannot be
+    let accentOf = '';
     const refresh = async () => {
         // A little early, so that a timer firing a moment sooner than the interval does not skip a turn.
         const due = Date.now() - soundAt >= (over || expanded ? SOUND_MS : SOUND_IDLE_MS) - 100;
@@ -194,8 +221,21 @@ function openMiniPlayer(parent, page, player, auto) {
         if (due)
             sound = read;
         media = state;
+        const artwork = media?.artwork ?? '';
+        if (artwork !== accentOf) {
+            accentOf = artwork;
+            accent = '';
+            if (artwork) {
+                void coverColour(page.session, artwork).then((colour) => {
+                    if (accentOf !== artwork || win.isDestroyed())
+                        return; // the next song's by now
+                    accent = colour;
+                    void refresh();
+                });
+            }
+        }
         if (!win.isDestroyed())
-            wc.send('mini:update', media, store_1.store.appearance().theme, store_1.store.lyrics(), sound); // settings changed meanwhile show too
+            wc.send('mini:update', media, store_1.store.appearance().theme, store_1.store.lyrics(), sound, accent); // settings changed meanwhile show too
     };
     wc.ipc.on('mini:command', (_event, command, value) => {
         player.command(command, value);
