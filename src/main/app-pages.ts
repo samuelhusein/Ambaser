@@ -2,6 +2,7 @@
 import { net, protocol, session, WebContents } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
+import { changeHome } from '../shared/home';
 import { CERT_ERROR_HOST, LOAD_ERROR_HOST, normalizeInput } from '../shared/url';
 import { allHistory } from './history';
 import { store } from './store';
@@ -116,7 +117,8 @@ async function handle(request: Request, incognito: boolean): Promise<Response> {
       wallpaperDay,
       wallpaperCredit: credit,
       pinned: store.pinned().map(withIcon),
-      recent: incognito ? [] : allHistory().slice(0, 6).map(withIcon),
+      home: store.home(),
+      recent: incognito ? [] : allHistory().slice(0, store.home().recentCount).map(withIcon),
     });
   }
   return serveFile(url.hostname, url.pathname);
@@ -131,6 +133,11 @@ export function runPageAction(wc: WebContents, target: string): boolean {
   const url = action.searchParams.get('url') ?? '';
   if (action.href.startsWith('mybrowser://home/unpin') && from.startsWith('mybrowser://home/')) {
     store.unpin(url);
+    wc.reload();
+    return true;
+  }
+  if (action.href.startsWith('mybrowser://home/set') && from.startsWith('mybrowser://home/')) {
+    store.setHome(changeHome(store.home(), action.searchParams));
     wc.reload();
     return true;
   }

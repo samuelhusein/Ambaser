@@ -10,7 +10,7 @@
 <body>
   <img id="wallpaper" alt="">
   <main>
-    <header>
+    <header id="top">
       <div>
         <h1 id="greeting">Ambaser</h1>
         <p id="date"></p>
@@ -25,7 +25,7 @@
 
     <p id="incognito-note" class="panel note" hidden>This is an incognito window. Pages you visit here are not added to history, and site data is discarded when you close it.</p>
 
-    <section>
+    <section id="pinned-section">
       <h2>Pinned</h2>
       <div id="pinned" class="tiles"></div>
       <p id="pinned-empty" class="panel note" hidden>No pinned sites yet. Open a site, then press the star button in the toolbar.</p>
@@ -37,7 +37,7 @@
       <p id="recent-empty" class="note" hidden>Pages you visit will show up here.</p>
     </section>
 
-    <section class="panel">
+    <section id="shortcuts-section" class="panel">
       <h2>Keyboard shortcuts</h2>
       <dl class="shortcuts">
         <div><dt>New tab</dt><dd><kbd data-keys="T"></kbd></dd></div>
@@ -46,9 +46,26 @@
         <div><dt>Reopen closed tab</dt><dd><kbd data-keys="T" data-shift></kbd></dd></div>
         <div><dt>Incognito window</dt><dd><kbd data-keys="N" data-shift></kbd></dd></div>
         <div><dt>History</dt><dd><kbd data-keys="Y"></kbd></dd></div>
+        <div><dt>Command palette</dt><dd><kbd data-keys="K"></kbd></dd></div>
+        <div><dt>Split view</dt><dd><kbd data-keys="\"></kbd></dd></div>
       </dl>
     </section>
-    <a id="wallpaper-credit" class="credit" hidden></a>
+    <div class="footer">
+      <a id="wallpaper-credit" class="credit" hidden></a>
+      <button id="customize" class="credit" type="button" aria-expanded="false" aria-controls="customize-panel">Customize</button>
+    </div>
+    <form id="customize-panel" class="panel customize" hidden>
+      <h2>Customize this page</h2>
+      <label class="field">Your name <input id="set-name" type="text" maxlength="30" spellcheck="false" autocomplete="off" placeholder="Shown in the greeting"></label>
+      <label><input type="checkbox" data-key="clock"> Greeting, date and clock</label>
+      <label><input type="checkbox" data-key="search"> Search box</label>
+      <label><input type="checkbox" data-key="pinned"> Pinned sites</label>
+      <label><input type="checkbox" data-key="recent"> Recently visited</label>
+      <label class="field">Recent pages
+        <select id="set-count"><option value="3">3</option><option value="6">6</option><option value="12">12</option></select>
+      </label>
+      <label><input type="checkbox" data-key="shortcuts"> Keyboard shortcuts</label>
+    </form>
   </main>
   <script src="home.js"></script>
 </body>

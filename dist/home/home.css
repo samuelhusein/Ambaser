@@ -187,5 +187,16 @@ kbd { display: inline-block; min-width: 44px; padding: 2px 8px; border: 1px soli
   .shortcuts { grid-template-columns: minmax(0, 1fr); }
   header { flex-direction: column-reverse; align-items: flex-start; }
 }
+/* The page's last line: the photo's credit and the button that opens the settings of the page. */
+.footer { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.footer .credit { cursor: pointer; font: inherit; font-size: 12px; }
+.footer .credit:first-child:not([hidden]) { margin-right: auto; }
+#customize { margin-left: auto; }
+.customize { display: grid; gap: 10px; max-width: 360px; justify-self: end; width: 100%; }
+.customize label { display: flex; align-items: center; gap: 8px; }
+.customize label.field { justify-content: space-between; }
+.customize input[type="text"], .customize select { width: 170px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: light-dark(#fff, rgba(0, 0, 0, 0.3)); color: var(--fg); font: inherit; }
+.customize input[type="checkbox"] { accent-color: var(--accent); }
+body.has-wallpaper .credit { color: var(--fg); }
 /* Touch screens have no hover. */
 @media (hover: none) { .unpin { opacity: 1; } }

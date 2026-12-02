@@ -71,10 +71,12 @@ function render(list, id, make) {
   byId(`${id}-empty`).hidden = list.length > 0;
 }
 
+let name = '';
 function tick() {
   const now = new Date();
   const hour = now.getHours();
-  byId('greeting').textContent = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  byId('greeting').textContent = name ? `${hello}, ${name}` : hello;
   byId('date').textContent = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   byId('clock').textContent = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 }
@@ -128,12 +130,43 @@ function applyWallpaper(wallpaper, day, credit) {
   probe.src = url;
 }
 
+// Which parts of the page are shown, and the controls that change that. A change is asked for by navigating
+// to an address the app handles, which saves it and reloads this page.
+const change = (query) => (location.href = `mybrowser://home/set?${query}`);
+function showHome(home, incognito) {
+  byId('top').hidden = !home.clock;
+  byId('search').hidden = !home.search;
+  byId('pinned-section').hidden = !home.pinned;
+  byId('activity').hidden = !home.recent || incognito;
+  byId('shortcuts-section').hidden = !home.shortcuts;
+  for (const box of document.querySelectorAll('#customize-panel input[data-key]')) {
+    box.checked = home[box.dataset.key];
+    box.addEventListener('change', () => change(`${box.dataset.key}=${box.checked ? 1 : 0}`));
+  }
+  byId('set-name').value = home.name;
+  byId('set-count').value = String(home.recentCount);
+}
+byId('set-name').addEventListener('change', (event) => change(`name=${encodeURIComponent(event.target.value)}`));
+byId('customize-panel').addEventListener('submit', (event) => {
+  event.preventDefault();
+  change(`name=${encodeURIComponent(byId('set-name').value)}`);
+});
+byId('set-count').addEventListener('change', (event) => change(`recentCount=${event.target.value}`));
+byId('customize').addEventListener('click', () => {
+  const panel = byId('customize-panel');
+  panel.hidden = !panel.hidden;
+  byId('customize').setAttribute('aria-expanded', String(!panel.hidden));
+  if (!panel.hidden) panel.scrollIntoView({ block: 'nearest' });
+});
+
 fetch('mybrowser://home/api/data')
   .then((res) => res.json())
   .then((data) => {
     document.documentElement.dataset.theme = data.theme;
     byId('incognito-note').hidden = !data.incognito;
-    byId('activity').hidden = data.incognito;
+    name = data.home.name;
+    tick();
+    showHome(data.home, data.incognito);
     render(data.pinned, 'pinned', tile);
     render(data.recent, 'recent', row);
     applyWallpaper(data.wallpaper, data.wallpaperDay, data.wallpaperCredit);

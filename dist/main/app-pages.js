@@ -45,6 +45,7 @@ exports.registerPages = registerPages;
 const electron_1 = require("electron");
 const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
+const home_1 = require("../shared/home");
 const url_1 = require("../shared/url");
 const history_1 = require("./history");
 const store_1 = require("./store");
@@ -156,7 +157,8 @@ async function handle(request, incognito) {
             wallpaperDay,
             wallpaperCredit: credit,
             pinned: store_1.store.pinned().map(withIcon),
-            recent: incognito ? [] : (0, history_1.allHistory)().slice(0, 6).map(withIcon),
+            home: store_1.store.home(),
+            recent: incognito ? [] : (0, history_1.allHistory)().slice(0, store_1.store.home().recentCount).map(withIcon),
         });
     }
     return serveFile(url.hostname, url.pathname);
@@ -171,6 +173,11 @@ function runPageAction(wc, target) {
     const url = action.searchParams.get('url') ?? '';
     if (action.href.startsWith('mybrowser://home/unpin') && from.startsWith('mybrowser://home/')) {
         store_1.store.unpin(url);
+        wc.reload();
+        return true;
+    }
+    if (action.href.startsWith('mybrowser://home/set') && from.startsWith('mybrowser://home/')) {
+        store_1.store.setHome((0, home_1.changeHome)(store_1.store.home(), action.searchParams));
         wc.reload();
         return true;
     }
