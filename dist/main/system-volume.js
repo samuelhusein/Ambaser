@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.stopSystemVolume = stopSystemVolume;
 exports.readSound = readSound;
 exports.setSystemVolume = setSystemVolume;
 exports.setSystemMuted = setSystemMuted;
@@ -126,6 +127,10 @@ function ask(line) {
         });
         child.stdin?.write(`${line}\n`);
     });
+}
+// Closes the PowerShell (its 'exit' answers what was waiting); the next question starts another.
+function stopSystemVolume() {
+    helper?.kill();
 }
 async function readSound() {
     if (process.platform === 'win32') {

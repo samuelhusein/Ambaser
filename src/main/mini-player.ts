@@ -1,10 +1,11 @@
 // A small window that stays on top and controls one tab's player. Spotify and other audio players have no
 // video for picture-in-picture, and Electron cannot open the pages' own mini players (Document Picture-in-Picture).
-import { BrowserWindow, desktopCapturer, nativeImage, Point, Rectangle, screen, Session, shell, systemPreferences, WebContents } from 'electron';
+import { BrowserWindow, desktopCapturer, nativeImage, Point, powerMonitor, Rectangle, screen, Session, shell, systemPreferences, WebContents } from 'electron';
 import * as path from 'path';
 import { pickLyrics } from '../shared/lyrics';
+import { corner, fit, sizeFor } from '../shared/mini-layout';
 import { store } from './store';
-import { readSound, setSystemMuted, setSystemVolume, SystemSound } from './system-volume';
+import { readSound, setSystemMuted, setSystemVolume, stopSystemVolume, SystemSound } from './system-volume';
 import type { LyricLine, MediaInfo } from '../shared/types';
 
 // One colour of the cover, read here and not in the page: a picture's server may refuse the page's read of its pixels.
@@ -35,10 +36,19 @@ async function coverColour(session: Session, url: string): Promise<string> {
 // itself so that the blur has something to blur at the edges. The window is kept out of the picture (see
 // setContentProtection below). Half the screen's size is plenty, as it is blurred.
 const GLASS_MS = 200;
+// On battery the glass is redrawn less often: behind a blur, a slower picture hardly shows. Also in the stream (fps).
+const GLASS_BATTERY_MS = 1000;
+const GLASS_FPS = 15;
+const GLASS_BATTERY_FPS = 5;
 const GLASS_PAD = 64; // three times the blur's reach, or its edge shows as a band round the glass
 const GLASS_SCALE = 0.5;
+// Windows: the page streams the screen instead, and the graphics card keeps it current. Asking for a picture here
+// held this whole process up for half a second each time there, so every window stuttered while the glass was on.
+const LIVE = process.platform === 'win32';
 export interface Backdrop {
-  url: string;
+  url: string; // '' when the page streams `source` instead
+  source?: string; // the screen to stream; the size and place below are then that screen's
+  fps?: number; // of the stream
   width: number; // of the picture, in the window's units
   height: number;
   left: number; // how far the window's own corner is from the picture's, on each side
@@ -74,6 +84,12 @@ async function desktopBehind(win: BrowserWindow): Promise<Backdrop | null> {
   return { url: `data:image/jpeg;base64,${picture.toJPEG(70).toString('base64')}`, width: x1 - x0, height: y1 - y0, left: at.x - x0, right: x1 - (at.x + at.width), top: at.y - y0, bottom: y1 - (at.y + at.height) };
 }
 
+// The whole screen the window is on, for streaming.
+function screenBehind(at: Rectangle, bounds: Rectangle, source: string): Backdrop {
+  const fps = powerMonitor.isOnBatteryPower() ? GLASS_BATTERY_FPS : GLASS_FPS;
+  return { url: '', source, fps, width: bounds.width, height: bounds.height, left: at.x - bounds.x, right: bounds.x + bounds.width - (at.x + at.width), top: at.y - bounds.y, bottom: bounds.y + bounds.height - (at.y + at.height) };
+}
+
 const WIDTH = 440;
 const HEIGHT = 112;
 // The window style's sizes, largest first; also in mini-player.css. The island has only the first.
@@ -94,42 +110,26 @@ const GLIDE_MS = 300; // a dropped player going to its corner
 // Reading the computer's volume asks another process, so it is read often only while the pointer is on the player.
 const SOUND_MS = 1000;
 const SOUND_IDLE_MS = 5000;
-const STEP = 60; // an edge pulled this far changes the size by one
-const MARGIN = 24; // between a player in a corner and the edges
-const FLICK = 40; // dragged this far one way, the player goes to the corner on that side
+// Between the steps of a drag. Windows rounds a timer up to its 15.6 ms tick: 16 ms came every other tick, ~37 a second.
+const TICK = 10;
+const MARGIN = 24; // between a player in a corner and the edges; also in shared/mini-layout.ts
 const ISLAND_WIDTH = 300; // closed; also in mini-player.css
 const FLARE = 12; // the curve on each side where the island meets the top of the screen; also in mini-player.css
-
-// The controls' top left corner, kept inside an area.
-const fit = (spot: Point, area: Rectangle, size: Size): Point => ({
-  x: Math.round(Math.min(Math.max(spot.x, area.x), area.x + area.width - size.width)),
-  y: Math.round(Math.min(Math.max(spot.y, area.y), area.y + area.height - size.height)),
-});
-
-// The corner a dropped player goes to. Each direction it was dragged in picks that side; without a drag
-// in a direction, or coming from another screen, the nearer side.
-function corner(from: Point, to: Point, area: Rectangle, size: Size): Point {
-  const sameScreen = from.x >= area.x && from.x < area.x + area.width && from.y >= area.y && from.y < area.y + area.height;
-  const side = (moved: number, at: number, low: number, high: number): number => {
-    if (sameScreen && Math.abs(moved) >= FLICK) return moved < 0 ? low : high;
-    return at - low < high - at ? low : high;
-  };
-  return {
-    x: side(to.x - from.x, to.x, area.x + MARGIN, area.x + area.width - size.width - MARGIN),
-    y: side(to.y - from.y, to.y, area.y + MARGIN, area.y + area.height - size.height - MARGIN),
-  };
-}
 
 interface Player {
   state(): Promise<MediaInfo | null>;
   command(command: unknown, value: unknown): void; // checks what it is given
   showTab(): void;
+  closed(): void; // however it went
 }
 
 let current: { win: BrowserWindow; page: WebContents; parent: BrowserWindow; auto: boolean; reopen: () => void } | null = null;
 
 // Its tab must not go to sleep, or a paused song could not be resumed from here.
 export const inMiniPlayer = (page: WebContents): boolean => current?.page === page;
+
+// The mini player's own page, which may stream the screen for its glass (permissions.ts).
+export const isMiniPlayer = (wc: WebContents | null): boolean => !!wc && current?.win.webContents === wc;
 
 export const hasMiniPlayer = (): boolean => current !== null;
 
@@ -141,15 +141,29 @@ export function closeAutoMiniPlayer(parent: BrowserWindow): void {
   if (current?.auto && current.parent === parent) current.win.destroy();
 }
 
+export function closeMiniPlayer(): void {
+  current?.win.destroy();
+}
+
 // Only with the setting on. Runs for each song while the mini player is open, so that the lyrics open at once. LRCLIB gets the
 // title and first artist, without cookies. A page that names no artist is not asked about: its "title"
 // can be just the name of the page.
+// Answers are kept for the run, the last ones only, so that a song played again (or the player reopened) does not
+// ask again. "None found" is kept too; a failure is not.
+const LYRICS_KEPT = 100;
+const lyricsKept = new Map<string, LyricLine[]>();
 async function fetchLyrics(ses: Session, media: MediaInfo | null): Promise<LyricLine[]> {
   if (!media?.title || !media.artist) return [];
+  const key = JSON.stringify([media.title, media.artist, Math.round(media.duration)]);
+  const kept = lyricsKept.get(key);
+  if (kept) return kept;
   const query = new URLSearchParams({ track_name: media.title, artist_name: media.artist.split(', ')[0] });
   const response = await ses.fetch(`https://lrclib.net/api/search?${query}`, { credentials: 'omit', signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw new Error(`lrclib.net answered ${response.status}`);
-  return pickLyrics(await response.json(), media.duration);
+  const lines = pickLyrics(await response.json(), media.duration);
+  lyricsKept.set(key, lines);
+  if (lyricsKept.size > LYRICS_KEPT) lyricsKept.delete(lyricsKept.keys().next().value as string);
+  return lines;
 }
 
 // There is one mini player: opening it for another tab replaces it. It closes with its tab.
@@ -218,9 +232,39 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
   const glassy = store.miniGlass();
   let looking = false;
   let hidden = false; // out of every screen capture, so that the picture of what is behind it never has the player in it
-  const look = glassy
+  if (glassy && LIVE) win.setContentProtection((hidden = true)); // before it shows, so the stream never has it
+  // The page is told which screen to stream and where on it the window is, again whenever it moves.
+  let sources: Electron.DesktopCapturerSource[] = [];
+  let finding = false;
+  const showScreen = (): void => {
+    if (!glassy || !LIVE || win.isDestroyed()) return;
+    const at = win.getBounds();
+    const { id, bounds } = screen.getDisplayMatching(at);
+    const source = sources.find((s) => s.display_id === String(id));
+    if (source) return wc.send('mini:backdrop', screenBehind(at, bounds, source.id));
+    if (finding) return;
+    finding = true; // a screen plugged in since: the list is read again. Without pictures it is quick.
+    desktopCapturer
+      .getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
+      .then((found) => {
+        sources = found;
+        finding = false;
+        if (found.some((s) => s.display_id === String(id))) showScreen();
+      })
+      .catch((err: Error) => {
+        finding = false;
+        console.error(`mini player glass: ${err.message}`);
+      });
+  };
+  let lookedAt = 0;
+  // Plugged in or out: the stream changes speed.
+  powerMonitor.on('on-battery', showScreen);
+  powerMonitor.on('on-ac', showScreen);
+  const look = glassy && !LIVE
     ? setInterval(() => {
         if (looking || win.isDestroyed() || !win.isVisible()) return;
+        if (powerMonitor.isOnBatteryPower() && Date.now() - lookedAt < GLASS_BATTERY_MS - 50) return;
+        lookedAt = Date.now();
         if (screenAccess() !== 'granted') return void (hidden || wc.send('mini:backdrop', null)); // clear until allowed
         if (!hidden) {
           win.setContentProtection((hidden = true));
@@ -329,6 +373,7 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
     above = spot.y - LYRICS_HEIGHT >= screen.getDisplayMatching({ ...spot, ...size }).workArea.y;
     win.setBounds({ x: spot.x, y: above ? spot.y - LYRICS_HEIGHT : spot.y, width: size.width, height: size.height + LYRICS_HEIGHT });
     shape();
+    showScreen();
   };
   const controls = (): Point => {
     const at = win.getBounds();
@@ -389,7 +434,7 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
       if (!moved || win.isDestroyed()) return;
       origin = start;
       place(fit({ x: start.x + point.x - from.x, y: start.y + point.y - from.y }, screen.getDisplayNearestPoint(point).workArea, size));
-    }, 16);
+    }, TICK);
   });
   // Changes size from where the player is now. The sides nearest the screen's edges stay where they are,
   // so a player in a corner stays in it.
@@ -421,17 +466,17 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
       });
     };
   };
-  // Pulling a side edge (-1 left, 1 right) inwards steps to smaller sizes, outwards to larger ones.
+  // Pulling a side edge (-1 left, 1 right): the size nearest to where the edge would be if it followed the pointer.
   wc.ipc.on('mini:resize', (_event, edge) => {
     if (edge !== -1 && edge !== 1) return endDrag();
     if (island || drag || moving || store.miniLocked()) return;
     const from = screen.getCursorScreenPoint().x;
-    const began = level;
+    const width = size.width;
     drag = setInterval(() => {
-      if (win.isDestroyed()) return;
-      const pulled = edge * (screen.getCursorScreenPoint().x - from); // outwards
-      if (!moving) resizer()(Math.min(Math.max(began - Math.round(pulled / STEP), 0), SIZES.length - 1));
-    }, 16);
+      if (win.isDestroyed() || moving) return;
+      const next = sizeFor(SIZES, level, width + edge * (screen.getCursorScreenPoint().x - from));
+      if (next !== level) resizer()(next);
+    }, TICK);
   });
   wc.ipc.handle('mini:lock', () => {
     endDrag();
@@ -457,6 +502,7 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
     expanded = false; // what was sent while loading is lost, so a pointer already on the island opens it now
     over = false;
     arrange(false);
+    showScreen();
   });
   wc.once('did-finish-load', () => void refresh().then(() => {
     if (win.isDestroyed()) return;
@@ -464,8 +510,13 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
     else win.show();
     if (island) wc.send('mini:enter'); // it drops in once there is a window to see it in
   }));
+  // One at a time: a page or volume helper that is slow to answer must not pile up a refresh every second.
+  let refreshing = false;
   const timer = setInterval(() => {
-    void refresh();
+    if (!refreshing) {
+      refreshing = true;
+      void refresh().finally(() => (refreshing = false));
+    }
     // Windows lets another window take the top (the taskbar, a full-screen video), so it is put back.
     if (process.platform === 'win32' && !island && !win.isDestroyed() && win.isVisible()) {
       win.setAlwaysOnTop(true, 'screen-saver');
@@ -480,9 +531,14 @@ export function openMiniPlayer(parent: BrowserWindow, page: WebContents, player:
     clearInterval(pointer);
     clearInterval(watch);
     clearInterval(look);
+    powerMonitor.off('on-battery', showScreen);
+    powerMonitor.off('on-ac', showScreen);
     clearInterval(drag);
     page.off('destroyed', close);
-    if (current?.win === win) current = null;
+    if (current?.win !== win) return;
+    current = null;
+    stopSystemVolume(); // its PowerShell would otherwise stay open after the last mini player
+    player.closed();
   });
   const query: Record<string, string> = lyricsAllowed ? { lyrics: '1' } : {};
   if (island) Object.assign(query, { island: String(bar), notch: notch ? '1' : '' });

@@ -429,6 +429,9 @@ for (const b of miniButtons)
 const glassButtons = document.querySelectorAll('[data-glass]');
 for (const b of glassButtons)
     b.addEventListener('click', () => api.setMiniGlass(b.dataset.glass === 'blur'));
+const autoButtons = document.querySelectorAll('[data-auto]');
+for (const b of autoButtons)
+    b.addEventListener('click', () => api.setMiniAuto(b.dataset.auto));
 document.getElementById('mini-style').hidden = !api.isMac; // only macOS has the island
 // Appearance applies as soon as it is picked; no Save needed.
 for (const b of document.querySelectorAll('[data-mode]')) {
@@ -540,6 +543,8 @@ function render(state) {
         b.setAttribute('aria-pressed', String((b.dataset.mini === 'island') === state.miniIsland));
     for (const b of glassButtons)
         b.setAttribute('aria-pressed', String((b.dataset.glass === 'blur') === state.miniGlass));
+    for (const b of autoButtons)
+        b.setAttribute('aria-pressed', String(b.dataset.auto === state.miniAuto));
     appearance = state.appearance;
     drawAppearance();
     lastState = state;

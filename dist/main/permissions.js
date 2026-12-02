@@ -9,6 +9,7 @@ exports.resetPermissions = resetPermissions;
 // Asks the user before a site gets notifications, location, camera, microphone or the clipboard.
 const electron_1 = require("electron");
 const permissions_1 = require("../shared/permissions");
+const mini_player_1 = require("./mini-player");
 const store_1 = require("./store");
 // Incognito answers belong to their own window's session and go when it closes (forgetPermissions).
 const temporary = new Map();
@@ -57,6 +58,8 @@ function guardPermissions(partition) {
     ses.setPermissionRequestHandler((wc, permission, callback, details) => {
         if ((0, permissions_1.isHarmless)(permission))
             return callback(true);
+        if ((0, mini_player_1.isMiniPlayer)(wc))
+            return callback(permission === 'display-capture'); // the screen behind its glass, on Windows
         const origin = (0, permissions_1.secureOrigin)(details.requestingUrl);
         const kinds = (0, permissions_1.kindsOf)(permission, details.mediaTypes);
         if (!origin || kinds.length === 0)

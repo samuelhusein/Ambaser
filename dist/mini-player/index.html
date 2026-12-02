@@ -2,20 +2,20 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src https: http: data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src https: http: data: blob:">
   <title>Mini player</title>
   <link rel="stylesheet" href="mini-player.css">
 </head>
 <body>
-  <svg class="defs" width="0" height="0" aria-hidden="true"><filter id="bend" filterUnits="userSpaceOnUse" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage id="bend-map" x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="48" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+  <svg class="defs" width="0" height="0" aria-hidden="true"><filter id="bend-a" filterUnits="userSpaceOnUse" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="48" xChannelSelector="R" yChannelSelector="G"/></filter><filter id="bend-b" filterUnits="userSpaceOnUse" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="48" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
   <div class="glass">
-  <div id="backdrop" aria-hidden="true"><div class="bend"><img class="back" alt=""></div></div>
+  <div id="backdrop" aria-hidden="true"><div class="bend"><img class="back" alt=""><video class="back" muted hidden></video><video class="back" muted hidden></video></div></div>
   <img id="glow" alt="" hidden>
   <div id="bar" aria-hidden="true"><img id="bar-art" alt="" hidden><span id="bar-title"></span><span class="bars"><i></i><i></i><i></i><i></i></span></div>
-  <div id="lyrics-panel"><button id="back" aria-label="Back to the player"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7l7 7"/></svg>Back</button><div id="lyrics" tabindex="0" role="region" aria-label="Lyrics" hidden></div></div>
-  <div class="player">
+  <div id="lyrics-panel"><button id="back" aria-label="Back to the player"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7l7 7"/></svg>Back</button><div id="lyrics" tabindex="0" role="region" aria-label="Lyrics" hidden></div><div id="offset" role="group" aria-label="Lyrics timing" hidden><button id="later" title="Lyrics later (0.5 s)" aria-label="Lyrics later"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><span id="offset-value" aria-live="polite"></span><button id="sooner" title="Lyrics sooner (0.5 s)" aria-label="Lyrics sooner"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button></div></div>
   <div class="grip" data-edge="-1" title="Drag to resize" aria-hidden="true"></div>
   <div class="grip" data-edge="1" title="Drag to resize" aria-hidden="true"></div>
+  <div class="player">
   <div class="disc"><div class="record"><img id="art" alt="" hidden></div></div>
   <div class="main">
     <div class="top">

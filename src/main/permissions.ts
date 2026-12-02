@@ -2,6 +2,7 @@
 import { BrowserWindow, dialog, ipcMain, session, Session, WebContents } from 'electron';
 import { isHarmless, KINDS, kindsOf, question, secureOrigin } from '../shared/permissions';
 import type { PermissionValue } from '../shared/types';
+import { isMiniPlayer } from './mini-player';
 import { store } from './store';
 
 // Incognito answers belong to their own window's session and go when it closes (forgetPermissions).
@@ -50,6 +51,7 @@ export function guardPermissions(partition: string): void {
 
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {
     if (isHarmless(permission)) return callback(true);
+    if (isMiniPlayer(wc)) return callback(permission === 'display-capture'); // the screen behind its glass, on Windows
     const origin = secureOrigin(details.requestingUrl);
     const kinds = kindsOf(permission, (details as { mediaTypes?: string[] }).mediaTypes);
     if (!origin || kinds.length === 0) return callback(false);

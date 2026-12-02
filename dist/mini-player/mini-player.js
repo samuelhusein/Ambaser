@@ -109,6 +109,7 @@ async function unfold(open) {
   unfolded = open;
   clearTimeout(folding);
   if (!open) {
+    bendFor(false);
     page.remove('open');
     folding = setTimeout(() => {
       lyrics.hidden = true;
@@ -122,6 +123,7 @@ async function unfold(open) {
   now?.classList.remove('now');
   now = null;
   followLyrics(true);
+  bendFor(true);
   page.add('open');
 }
 
@@ -137,13 +139,66 @@ function showLines(lines, message) {
   const rows = lines.map((line) => {
     const row = paragraph(line.text, line.time === null ? '' : 'timed');
     if (line.time !== null) timed.push([line.time, row]);
+    if (line.time !== null) row.dataset.time = String(line.time);
     return row;
   });
   lyrics.classList.toggle('synced', timed.length > 0); // starts in the middle, with the lines around it misted
   lyrics.replaceChildren(...(rows.length ? [...rows, paragraph('Lyrics from LRCLIB', 'source')] : [paragraph(message)]));
   lyrics.scrollTop = 0;
+  showOffset(timed.length ? readOffset() : 0);
   followLyrics();
 }
+
+// How far the lyrics' timing is moved, for a song whose lyrics run early or late: + shows each line sooner.
+// Kept for each song, in this computer only.
+const OFFSETS = 'lyricsOffsets';
+const OFFSETS_KEPT = 200;
+const OFFSET_STEP = 0.5;
+let offset = 0;
+const offsetBox = get('offset');
+function readOffset() {
+  try {
+    return Number(JSON.parse(localStorage.getItem(OFFSETS) ?? '{}')[shownFor]) || 0;
+  } catch {
+    return 0;
+  }
+}
+function showOffset(seconds) {
+  offset = Math.round(seconds * 10) / 10;
+  offsetBox.hidden = timed.length === 0;
+  get('offset-value').textContent = offset === 0 ? 'In time' : `${offset > 0 ? '+' : '−'}${Math.abs(offset).toFixed(1)} s`;
+}
+function moveOffset(by) {
+  showOffset(offset + by);
+  try {
+    const all = JSON.parse(localStorage.getItem(OFFSETS) ?? '{}');
+    delete all[shownFor]; // to the end, as the newest
+    if (offset) all[shownFor] = offset;
+    const keys = Object.keys(all);
+    for (const old of keys.slice(0, Math.max(0, keys.length - OFFSETS_KEPT))) delete all[old];
+    localStorage.setItem(OFFSETS, JSON.stringify(all));
+  } catch {} // not kept, but used until the song changes
+  followLyrics(false, true);
+}
+get('sooner').addEventListener('click', () => moveOffset(OFFSET_STEP));
+get('later').addEventListener('click', () => moveOffset(-OFFSET_STEP));
+
+// A line sung at a time, clicked, plays from there. Not one being selected, or misted out of sight.
+let seekedTo = null;
+let seekedAt = 0;
+lyrics.addEventListener('click', (event) => {
+  const line = event.target.closest('.timed');
+  if (!line || !song?.duration || getSelection()?.toString() || Number(getComputedStyle(line).opacity) < 0.2) return;
+  const to = Math.min(Math.max(Number(line.dataset.time) - offset, 0), song.duration);
+  miniPlayer.command('seekto', to);
+  // Shown at once; the page's own answer comes with the next update.
+  seekedTo = to;
+  seekedAt = performance.now();
+  song = { ...song, time: to };
+  updatedAt = seekedAt;
+  lyrics.classList.remove('browsing');
+  followLyrics(false, true);
+});
 
 // Opens or closes the lyrics for what the user wants and what there is to show.
 function showState(next, hint) {
@@ -223,15 +278,16 @@ lyrics.addEventListener('wheel', () => {
 }, { passive: true });
 
 // Marks the line being sung and keeps it in the middle: at once with `jump`, otherwise by scrolling there.
-function followLyrics(jump = false) {
+// `moved`: the time was changed on purpose (a line clicked, the timing moved), so it may go back a line too.
+function followLyrics(jump = false, moved = false) {
   if (lyrics.hidden || !song || timed.length === 0) return;
-  const time = song.time + (song.playing ? (performance.now() - updatedAt) / 1000 : 0);
+  const time = song.time + offset + (song.playing ? (performance.now() - updatedAt) / 1000 : 0);
   const index = timed.findLastIndex(([start]) => start <= time);
   const line = timed[index]?.[1] ?? null;
   if (line === now) return void showAround(index);
   // The time is estimated between updates. One that is a little behind must not step back a line and forth again.
   const current = timed.findIndex(([, element]) => element === now);
-  if (!jump && current > 0 && index === current - 1 && timed[current][0] - time < 1.5) return;
+  if (!jump && !moved && current > 0 && index === current - 1 && timed[current][0] - time < 1.5) return;
   showAround(index);
   now?.classList.remove('now');
   line?.classList.add('now');
@@ -268,7 +324,7 @@ lockButton.hidden = query.has('island'); // the island is always in its place
 showLock(query.has('locked'));
 lockButton.addEventListener('click', async () => showLock(await miniPlayer.lock()));
 glass.addEventListener('pointerdown', (event) => {
-  if (event.button !== 0 || query.has('island') || event.target.closest('button, input, .grip, #lyrics')) return;
+  if (event.button !== 0 || query.has('island') || event.target.closest('button, input, .grip, #lyrics, #offset')) return;
   glass.setPointerCapture(event.pointerId); // the release arrives even outside the window
   held = true;
   miniPlayer.drag(true);
@@ -347,12 +403,20 @@ function tint(artwork) {
 }
 
 // The desktop behind the window, blurred: the glass takes its place. Without it (not asked for, or not allowed to
-// look) the page keeps the clear glass it has. The picture is a little larger than the window; where the window's
-// corner is in it is in the variables below.
-const backs = document.querySelectorAll('#backdrop .back');
-miniPlayer.onBackdrop((backdrop) => {
-  page.toggle('glassy', !!backdrop);
-  if (!backdrop) return;
+// look) the page keeps the clear glass it has. It is a picture a little larger than the window, or on Windows the
+// whole screen, streamed; where the window's corner is in it is in the variables below.
+const picture = document.querySelector('#backdrop img.back');
+// Two, used in turn: a new stream (another screen, another speed) shows once it has a picture, and the old one until then.
+const videos = [...document.querySelectorAll('#backdrop video.back')];
+let live = videos[0]; // the one showing
+let streaming = ''; // the screen and speed of the stream shown, or on its way
+let broken = ''; // a screen that could not be streamed: the glass stays clear rather than asking again on every move
+let waiting = null; // where the window is on the new stream's screen, until that stream shows
+function stopVideo(video) {
+  video.srcObject?.getTracks().forEach((track) => track.stop());
+  video.srcObject = null;
+}
+function placeBackdrop(backdrop) {
   const style = document.documentElement.style;
   style.setProperty('--bw', `${backdrop.width}px`);
   style.setProperty('--bh', `${backdrop.height}px`);
@@ -360,27 +424,87 @@ miniPlayer.onBackdrop((backdrop) => {
   style.setProperty('--pr', `${backdrop.right}px`);
   style.setProperty('--pt', `${backdrop.top}px`);
   style.setProperty('--pb', `${backdrop.bottom}px`);
-  for (const image of backs) image.src = backdrop.url;
-  drawBend();
+}
+async function stream(backdrop) {
+  const key = `${backdrop.source} ${backdrop.fps}`;
+  if (key === streaming) {
+    if (waiting) waiting = backdrop;
+    else placeBackdrop(backdrop);
+    return;
+  }
+  streaming = key;
+  waiting = backdrop;
+  // Half the screen's size is plenty, as it is blurred.
+  const video = { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: backdrop.source, maxWidth: Math.round(backdrop.width / 2), maxHeight: Math.round(backdrop.height / 2), maxFrameRate: backdrop.fps ?? 15 } };
+  const media = await navigator.mediaDevices.getUserMedia({ audio: false, video }).catch((err) => {
+    console.error(`glass: ${err.message}`);
+    return null;
+  });
+  if (streaming !== key) return media?.getTracks().forEach((track) => track.stop()); // another one was asked for meanwhile
+  if (!media) {
+    broken = backdrop.source;
+    waiting = null;
+    stopVideo(live);
+    return page.remove('glassy');
+  }
+  const next = videos.find((each) => each !== live);
+  stopVideo(next);
+  next.addEventListener('loadeddata', () => {
+    if (streaming !== key) return;
+    placeBackdrop(waiting);
+    waiting = null;
+    next.hidden = false;
+    picture.hidden = true;
+    live.hidden = true;
+    stopVideo(live);
+    live = next;
+    if (page.contains('glassy')) return;
+    page.add('glassy');
+    void drawBend();
+  }, { once: true });
+  next.srcObject = media;
+  void next.play().catch(() => {});
+}
+miniPlayer.onBackdrop((backdrop) => {
+  if (!backdrop || backdrop.source === broken) return page.remove('glassy');
+  if (backdrop.source) return void stream(backdrop);
+  placeBackdrop(backdrop);
+  for (const each of videos) each.hidden = true;
+  picture.hidden = false;
+  picture.src = backdrop.url;
+  if (page.contains('glassy')) return;
+  page.add('glassy');
+  void drawBend();
 });
 
-// The glass bends the desktop along its rim. The filter "bend" moves each point of the picture by what a map says;
-// the map has, in red and green, which way and how far, strongest at the rim and nothing from RIM in. It is drawn
-// for the glass's size and corners, so again when those change (the glass grows and shrinks as the player does).
+// The glass bends the desktop along its rim. The filter moves each point of the picture by what a map says; the
+// map has, in red and green, which way and how far, strongest at the rim and nothing from RIM in or outside the
+// glass. It is drawn for the glass's size, corners and place in the window, so again when those change (the glass
+// grows and shrinks as the player does, and as the lyrics open). There are two filters, used in turn: the new map
+// goes into the one not shown and is shown once it has loaded. A filter whose map is still loading moves the whole
+// picture by half the scale, which showed as a blink.
 const glassBox = document.querySelector('.glass');
+const panel = get('lyrics-panel');
+const filters = document.querySelectorAll('.defs filter');
 const RIM = 26;
-const EDGE = 24; // the filtered box reaches this far past the glass; also in mini-player.css
+const EDGE = 24; // the filtered box reaches this far past the window; also in mini-player.css
 let bendKey = '';
-function drawBend() {
+let shownMap = '';
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+// `tall`: the height the glass is about to have, for a map that is ready before it gets there.
+async function drawBend(tall) {
   const w = Math.round(glassBox.offsetWidth);
-  const h = Math.round(glassBox.offsetHeight);
-  if (!w || !h || !document.documentElement.classList.contains('glassy')) return;
+  const h = Math.round(tall ?? glassBox.offsetHeight);
+  if (!w || !h || !page.contains('glassy')) return;
   const radius = Math.min(parseFloat(getComputedStyle(glassBox).borderBottomLeftRadius) || 0, w / 2, h / 2);
-  const key = `${w} ${h} ${radius}`;
+  const width = innerWidth + 2 * EDGE;
+  const height = innerHeight + 2 * EDGE;
+  // The glass is as wide as the window, or (the island) in the middle of it, and sits at its bottom, or its top.
+  const left = (width - w) / 2;
+  const top = page.contains('below') ? EDGE : height - EDGE - h;
+  const key = `${width} ${height} ${w} ${h} ${radius} ${top}`;
   if (key === bendKey) return;
   bendKey = key;
-  const width = w + 2 * EDGE;
-  const height = h + 2 * EDGE;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -389,8 +513,8 @@ function drawBend() {
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       // Distance to a rounded rectangle, and the way out from it.
-      const px = x - EDGE - w / 2;
-      const py = y - EDGE - h / 2;
+      const px = x - left - w / 2;
+      const py = y - top - h / 2;
       const qx = Math.abs(px) - (w / 2 - radius);
       const qy = Math.abs(py) - (h / 2 - radius);
       const out = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - radius;
@@ -403,7 +527,8 @@ function drawBend() {
         ny = (qy / length) * Math.sign(py);
       } else if (qx > qy) nx = Math.sign(px);
       else ny = Math.sign(py);
-      const strength = depth >= RIM ? 0 : (1 - Math.max(depth, 0) / RIM) ** 2;
+      // Nothing outside: a glass shrinking to this size shows the picture there unbent until it has gone.
+      const strength = depth < 0 || depth >= RIM ? 0 : (1 - depth / RIM) ** 2;
       const at = (y * width + x) * 4;
       map.data[at] = 128 + nx * strength * 127;
       map.data[at + 1] = 128 + ny * strength * 127;
@@ -412,19 +537,39 @@ function drawBend() {
     }
   }
   context.putImageData(map, 0, 0);
-  const filter = document.getElementById('bend');
-  const image = document.getElementById('bend-map');
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve));
+  const url = blob && URL.createObjectURL(blob);
+  if (url) await Object.assign(new Image(), { src: url }).decode().catch(() => {});
+  if (!url || key !== bendKey) return url && URL.revokeObjectURL(url); // a newer one is on its way
+  const flip = !page.contains('flip');
+  const filter = filters[flip ? 1 : 0];
+  const image = filter.querySelector('feImage');
   for (const node of [filter, image]) {
     node.setAttribute('width', String(width));
     node.setAttribute('height', String(height));
   }
-  image.setAttribute('href', canvas.toDataURL());
+  image.setAttribute('href', url);
+  await frame();
+  await frame();
+  if (key !== bendKey) return URL.revokeObjectURL(url);
+  page.toggle('flip', flip);
+  page.add('bent');
+  if (shownMap) URL.revokeObjectURL(shownMap);
+  shownMap = url;
 }
+// Once the size has settled: the lyrics opening, for one, make their own map ahead (see unfold).
 let bendTimer;
-new ResizeObserver(() => {
+const redrawBend = () => {
   clearTimeout(bendTimer);
-  bendTimer = setTimeout(drawBend, 60);
-}).observe(glassBox);
+  bendTimer = setTimeout(drawBend, 100);
+};
+new ResizeObserver(redrawBend).observe(glassBox);
+addEventListener('resize', redrawBend);
+// The height the glass is going to: the player's, and the lyrics' where they are above or below it.
+function bendFor(open) {
+  if (page.contains('medium')) return; // there the lyrics take the player's place
+  void drawBend(glassBox.offsetHeight - panel.offsetHeight + (open ? 130 : 0)); // 130: .open #lyrics-panel
+}
 
 // A title or artist too long for its place fades out on the right, and runs round like a signboard under
 // the pointer, each on its own. The text is in a span of its own, which is what moves.
@@ -457,6 +602,9 @@ miniPlayer.onUpdate((media, theme, lyricsOn, system, accent) => {
   else document.documentElement.style.removeProperty('--accent');
   sound = system;
   document.documentElement.dataset.theme = theme;
+  // Right after a click on a line, an update can still have the time from before the page moved there.
+  const since = (performance.now() - seekedAt) / 1000;
+  if (media && seekedTo !== null && since < 1.5 && Math.abs(media.time - (seekedTo + since)) > 2) media = { ...media, time: seekedTo + since };
   song = media;
   updatedAt = performance.now();
   void updateLyrics(lyricsOn);

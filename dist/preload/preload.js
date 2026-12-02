@@ -44,6 +44,7 @@ const api = {
     setLyrics: (on) => electron_1.ipcRenderer.send('lyrics:set', on),
     setMiniIsland: (on) => electron_1.ipcRenderer.send('mini:style', on),
     setMiniGlass: (on) => electron_1.ipcRenderer.send('mini:glass', on),
+    setMiniAuto: (when) => electron_1.ipcRenderer.send('mini:auto', when),
     miniGlassStatus: () => electron_1.ipcRenderer.invoke('mini:glass-status', ''),
     allowMiniGlass: () => electron_1.ipcRenderer.invoke('mini:glass-allow', ''),
     listMedia: () => electron_1.ipcRenderer.invoke('media:list', ''),

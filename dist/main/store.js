@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.store = exports.BAR_LIMIT = void 0;
+exports.store = exports.BAR_LIMIT = exports.MINI_AUTO = void 0;
 exports.loadStore = loadStore;
 // Pinned sites and the last session's tabs, mirrored to a JSON file in the app's userData folder.
 // History lives in history.ts.
@@ -43,9 +43,10 @@ const path = __importStar(require("path"));
 const appearance_1 = require("../shared/appearance");
 const home_1 = require("../shared/home");
 const network_1 = require("../shared/network");
+exports.MINI_AUTO = ['never', 'minimize', 'away'];
 exports.BAR_LIMIT = 8;
 const barCount = () => data.pinned.filter((s) => s.bar).length;
-let data = { pinned: [], lastSession: [], lastGroups: [], network: network_1.DEFAULT_NETWORK, appearance: (0, appearance_1.parseAppearance)(null), adblock: true, home: home_1.DEFAULT_HOME, lyrics: false, miniIsland: false, miniGlass: true, miniLocked: false, miniPlace: null, miniSize: 0, permissions: {}, certificates: {}, av1Efficient: null };
+let data = { pinned: [], lastSession: [], lastGroups: [], network: network_1.DEFAULT_NETWORK, appearance: (0, appearance_1.parseAppearance)(null), adblock: true, home: home_1.DEFAULT_HOME, lyrics: false, miniIsland: false, miniGlass: true, miniLocked: false, miniAuto: 'away', miniPlace: null, miniSize: 0, permissions: {}, certificates: {}, av1Efficient: null };
 const place = (value) => (Number.isFinite(value?.x) && Number.isFinite(value?.y) ? { x: value.x, y: value.y } : null);
 const file = () => path.join(electron_1.app.getPath('userData'), 'browser-data.json');
 const sites = (list) => Array.isArray(list) ? list.filter((e) => typeof e?.url === 'string' && typeof e?.title === 'string') : [];
@@ -55,7 +56,7 @@ function loadStore() {
     try {
         const parsed = JSON.parse(fs.readFileSync(file(), 'utf8'));
         const network = (0, network_1.parseNetwork)(parsed?.network);
-        data = { pinned: sites(parsed?.pinned), lastSession: sites(parsed?.lastSession), lastGroups: Array.isArray(parsed?.lastGroups) ? parsed.lastGroups : [], network: typeof network === 'string' ? network_1.DEFAULT_NETWORK : network, permissions: answers(parsed?.permissions), certificates: strings(parsed?.certificates), appearance: (0, appearance_1.parseAppearance)(parsed?.appearance), adblock: parsed?.adblock !== false, home: (0, home_1.parseHome)(parsed?.home), lyrics: parsed?.lyrics === true, miniIsland: parsed?.miniIsland === true, miniGlass: parsed?.miniGlass !== false, miniLocked: parsed?.miniLocked === true, miniPlace: place(parsed?.miniPlace), miniSize: [1, 2].includes(parsed?.miniSize) ? parsed.miniSize : 0, av1Efficient: typeof parsed?.av1Efficient === 'boolean' ? parsed.av1Efficient : null };
+        data = { pinned: sites(parsed?.pinned), lastSession: sites(parsed?.lastSession), lastGroups: Array.isArray(parsed?.lastGroups) ? parsed.lastGroups : [], network: typeof network === 'string' ? network_1.DEFAULT_NETWORK : network, permissions: answers(parsed?.permissions), certificates: strings(parsed?.certificates), appearance: (0, appearance_1.parseAppearance)(parsed?.appearance), adblock: parsed?.adblock !== false, home: (0, home_1.parseHome)(parsed?.home), lyrics: parsed?.lyrics === true, miniIsland: parsed?.miniIsland === true, miniGlass: parsed?.miniGlass !== false, miniLocked: parsed?.miniLocked === true, miniAuto: exports.MINI_AUTO.includes(parsed?.miniAuto) ? parsed.miniAuto : 'away', miniPlace: place(parsed?.miniPlace), miniSize: [1, 2].includes(parsed?.miniSize) ? parsed.miniSize : 0, av1Efficient: typeof parsed?.av1Efficient === 'boolean' ? parsed.av1Efficient : null };
         // Favorites saved before the bar had a limit: the first ones are shown.
         let shown = data.pinned.filter((s) => s.bar === true).length;
         for (const site of data.pinned)
@@ -137,6 +138,11 @@ exports.store = {
     miniLocked: () => data.miniLocked,
     setMiniLocked(on) {
         data.miniLocked = on;
+        save();
+    },
+    miniAuto: () => data.miniAuto,
+    setMiniAuto(when) {
+        data.miniAuto = when;
         save();
     },
     miniPlace: () => data.miniPlace,

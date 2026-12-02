@@ -214,6 +214,7 @@ function snapshot({ tabs, groups, activeTab, pair }) {
         lyrics: store_1.store.lyrics(),
         miniIsland: store_1.store.miniIsland(),
         miniGlass: store_1.store.miniGlass(),
+        miniAuto: store_1.store.miniAuto(),
         media: tabs.some((t) => t.media && !t.sleeping),
         update,
         // Marked only once there is more than one to tell apart.
@@ -636,7 +637,7 @@ function createTab(w, url, groupId = null, settings = false) {
         // comes when the browser is just covered; the window style waits for a minimize.
         const covered = IS_MAC && store_1.store.miniIsland() && tab.view.getVisible();
         if (w.activeTab === tab)
-            void autoMiniPlayer(w, hidden === true && (w.win.isMinimized() || covered));
+            void autoMiniPlayer(w, (hidden === true && (w.win.isMinimized() || covered)) || inBackground());
     });
     wc.ipc.on('pip:back', () => showTab(w, tab));
     wc.on('found-in-page', (_event, result) => {
@@ -753,30 +754,67 @@ function openMini(w, tab, auto) {
         state: () => mediaOf(tab),
         command: (command, value) => mediaCommand(tab, command, value),
         showTab: () => showTab(w, tab),
+        closed: () => (w.held ||= w.away),
     };
     (0, mini_player_1.openMiniPlayer)(w.win, tab.view.webContents, player, auto);
 }
-// While the browser is minimized (or covered, for the island), playing Spotify gets the mini player, also from
-// behind another tab.
+// Another app is in front. macOS says so for the whole app. Windows only says that a window lost the keyboard,
+// which a dialog of the window's own (a file picker, an alert, a question) also takes; such a dialog disables the
+// window it belongs to while it is open. The mini player having the keyboard counts as in the background.
+let appActive = true; // macOS
+const inBackground = () => IS_MAC ? !appActive : !windows.some((o) => !o.win.isDestroyed() && (o.win.isFocused() || !o.win.isEnabled()));
+// While the browser is minimized, in the background behind another app (or covered, for the island), a song playing
+// gets the mini player, also from behind another tab; Settings decide which of those (store.miniAuto). A video is
+// left to picture-in-picture.
+let autoTurn = 0; // a newer call (a minimize also blurs) takes over from one still asking
 async function autoMiniPlayer(w, away) {
+    const turn = ++autoTurn;
     w.away = away;
-    if (!away)
+    if (!away) {
+        w.held = false;
         return (0, mini_player_1.closeAutoMiniPlayer)(w.win);
+    }
+    if (w.held)
+        return;
+    const when = store_1.store.miniAuto();
+    if (when === 'never' || (when === 'minimize' && !w.win.isMinimized() && !(IS_MAC && store_1.store.miniIsland())))
+        return;
     // Asked a few times: a busy page may not answer at once, and between two songs nothing plays for a moment.
     for (let attempt = 0; attempt < 3; attempt++) {
         if (attempt)
             await new Promise((resolve) => setTimeout(resolve, 700));
-        for (const tab of w.tabs.filter((t) => t.media && !t.sleeping && hostOf(t.url) === 'open.spotify.com')) {
+        // The tab in front first, as it is likely what was being listened to.
+        for (const tab of w.tabs.filter((t) => t.media && !t.sleeping).sort((a, b) => Number(b === w.activeTab) - Number(a === w.activeTab))) {
             const media = await mediaOf(tab).catch(() => null);
-            if (!w.away || w.win.isDestroyed() || (0, mini_player_1.hasMiniPlayer)())
+            if (turn !== autoTurn || !w.away || w.win.isDestroyed() || (0, mini_player_1.hasMiniPlayer)())
                 return; // back already, or one is open
-            if (media?.playing && w.tabs.includes(tab))
+            if (media?.playing && !media.canPip && w.tabs.includes(tab))
                 return openMini(w, tab, true);
         }
         if (!w.away)
             return;
     }
 }
+// From anywhere, also from another app in front: opens the mini player for what is playing (a song before a
+// video; else what played last), or closes it.
+const MINI_KEY = 'CommandOrControl+Alt+P'; // P for player. Ctrl+Alt+M was taken on a test machine; Ctrl+Shift+M mutes Teams and Discord
+async function toggleMiniPlayer() {
+    if ((0, mini_player_1.hasMiniPlayer)())
+        return (0, mini_player_1.closeMiniPlayer)();
+    const found = await Promise.all(windows.flatMap((w) => w.tabs.filter((t) => t.media && !t.sleeping).map(async (tab) => ({ w, tab, media: await mediaOf(tab).catch(() => null) }))));
+    const rank = ({ media }) => (media?.playing ? 2 : 0) + (media && !media.canPip ? 1 : 0);
+    const best = found.filter((f) => f.media).sort((a, b) => rank(b) - rank(a) || b.tab.lastActive - a.tab.lastActive)[0];
+    if (best && !(0, mini_player_1.hasMiniPlayer)() && best.w.tabs.includes(best.tab))
+        openMini(best.w, best.tab, false);
+}
+// macOS: another app came to the front, or this one back (the window's 'focus' below closes the player then).
+let lastFocused = null;
+electron_1.app.on('did-resign-active', () => {
+    appActive = false;
+    if (lastFocused && windows.includes(lastFocused))
+        void autoMiniPlayer(lastFocused, true);
+});
+electron_1.app.on('did-become-active', () => (appActive = true));
 // Brings the browser back to this tab, from picture-in-picture or the mini player.
 function showTab(w, tab) {
     if (!w.tabs.includes(tab))
@@ -1015,6 +1053,13 @@ function registerIpc() {
             return;
         store_1.store.setMiniGlass(on);
         (0, mini_player_1.reopenMiniPlayer)(); // the window is made for it
+        for (const win of windows)
+            broadcast(win);
+    });
+    onCommand('mini:auto', (_w, when) => {
+        if (!store_1.MINI_AUTO.includes(when) || when === store_1.store.miniAuto())
+            return;
+        store_1.store.setMiniAuto(when);
         for (const win of windows)
             broadcast(win);
     });
@@ -1298,7 +1343,7 @@ function createWindow(incognito = false, saved = []) {
     const chrome = new electron_1.WebContentsView({ webPreferences: chromePreferences });
     // A partition without "persist:" lives in memory only.
     const partition = incognito ? `incognito-${++incognitoCount}` : WEB_PARTITION;
-    const w = { win, chrome, tabs: [], groups: [], activeTab: null, dropdownHeight: 0, incognito, partition, away: false, pageFullscreen: false, finding: false, closed: [], pair: null };
+    const w = { win, chrome, tabs: [], groups: [], activeTab: null, dropdownHeight: 0, incognito, partition, away: false, held: false, pageFullscreen: false, finding: false, closed: [], pair: null };
     (0, app_pages_1.registerPages)(partition);
     (0, permissions_1.guardPermissions)(partition);
     (0, web_features_1.watchDownloads)(partition, () => {
@@ -1319,6 +1364,21 @@ function createWindow(incognito = false, saved = []) {
     // nothing more when the window is minimized.
     win.on('minimize', () => void autoMiniPlayer(w, true));
     win.on('restore', () => void autoMiniPlayer(w, false));
+    // Switching to another app does too (macOS: did-resign-active). Looked at a moment later: going to another of
+    // Ambaser's windows blurs this one before focusing that one, and a dialog takes a moment to disable it.
+    win.on('blur', () => {
+        if (IS_MAC)
+            return;
+        setTimeout(() => {
+            if (!win.isDestroyed() && inBackground())
+                void autoMiniPlayer(w, true);
+        }, 150);
+    });
+    win.on('focus', () => {
+        lastFocused = w;
+        if (w.away && !win.isMinimized())
+            void autoMiniPlayer(w, false);
+    });
     // Windows, without the title bar: after a minimize the views stay hidden and the window comes back blank.
     // Hiding them first makes layout() show them again for real.
     win.on('restore', () => {
@@ -1388,6 +1448,7 @@ function saveSession(except = null) {
     const tabs = normal.flatMap((w, window) => w.tabs.map((t) => ({ url: (0, url_1.displayUrl)(t.url), title: t.title, favicon: t.favicon, groupId: t.groupId, active: t === w.activeTab, window })));
     store_1.store.setLastSession(tabs.filter((t) => isRestorable(t.url)), normal.flatMap((w) => w.groups));
 }
+electron_1.app.on('will-quit', () => electron_1.globalShortcut.unregisterAll());
 electron_1.app.on('before-quit', () => {
     saveSession();
     quitting = true;
@@ -1625,6 +1686,8 @@ electron_1.app.whenReady().then(async () => {
     await (0, network_1.applyProxy)(store_1.store.network(), [WEB_PARTITION]);
     removeVpn();
     registerIpc();
+    if (!electron_1.globalShortcut.register(MINI_KEY, () => void toggleMiniPlayer()))
+        console.error(`${MINI_KEY} is taken by another app`);
     buildMenu();
     (0, profiles_1.watchProfiles)(showProfiles);
     void (0, adblock_1.loadAdblock)(WEB_PARTITION); // not awaited: the first start downloads the filter lists

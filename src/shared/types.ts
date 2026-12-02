@@ -33,6 +33,7 @@ export interface BrowserState {
   lyrics: boolean;
   miniIsland: boolean; // macOS: the mini player sits at the top middle of the screen
   miniGlass: boolean; // the mini player blurs the desktop behind it
+  miniAuto: MiniAuto;
   media: boolean; // a tab in this window has played sound since it loaded
   update: UpdateInfo | null; // a newer version exists on GitHub
   profile: Profile | null; // the one in use; null while there is only one
@@ -54,6 +55,10 @@ export interface UpdateInfo {
 }
 
 // One player in the media control center, as its page reports it.
+// When the mini player opens by itself for a song playing: never, when the browser is minimized, or also when
+// another app is in front.
+export type MiniAuto = 'never' | 'minimize' | 'away';
+
 export interface MediaInfo {
   tabId: number;
   host: string;
@@ -182,6 +187,7 @@ export interface BrowserApi {
   setLyrics(on: boolean): void;
   setMiniIsland(on: boolean): void;
   setMiniGlass(on: boolean): void;
+  setMiniAuto(when: MiniAuto): void;
   // 'granted' once the app may look at the screen (macOS asks; elsewhere it is always granted).
   miniGlassStatus(): Promise<string>;
   allowMiniGlass(): Promise<string>;

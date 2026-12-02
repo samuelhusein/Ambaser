@@ -132,6 +132,11 @@ function ask(line: string): Promise<string | null> {
   });
 }
 
+// Closes the PowerShell (its 'exit' answers what was waiting); the next question starts another.
+export function stopSystemVolume(): void {
+  helper?.kill();
+}
+
 export async function readSound(): Promise<SystemSound | null> {
   if (process.platform === 'win32') {
     const answer = /^([\d.]+) ([01])$/.exec((await ask('get')) ?? '');

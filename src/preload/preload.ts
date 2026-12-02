@@ -44,6 +44,7 @@ const api: BrowserApi = {
   setLyrics: (on: boolean) => ipcRenderer.send('lyrics:set', on),
   setMiniIsland: (on: boolean) => ipcRenderer.send('mini:style', on),
   setMiniGlass: (on: boolean) => ipcRenderer.send('mini:glass', on),
+  setMiniAuto: (when: string) => ipcRenderer.send('mini:auto', when),
   miniGlassStatus: () => ipcRenderer.invoke('mini:glass-status', ''),
   allowMiniGlass: () => ipcRenderer.invoke('mini:glass-allow', ''),
   listMedia: () => ipcRenderer.invoke('media:list', ''),

@@ -58,13 +58,18 @@ body { margin: 0; overflow: hidden; }
   mask-composite: exclude;
 }
 /* Blur: the desktop behind the window, blurred. Along the rim it is bent: the picture goes through the filter
-   "bend" (see drawBend in mini-player.js), which pulls in what is just outside the glass, as a lens would.
-   The filtered box reaches 24px past the glass on every side so that there is something to pull. */
+   "bend-a" or "bend-b" (see drawBend in mini-player.js), which pulls in what is just outside the glass, as a lens
+   would. The filtered box covers the whole window and reaches 24px past it on every side, so that there is
+   something to pull and the glass never grows (as the lyrics open) out of it. */
 .defs { position: absolute; width: 0; height: 0; }
 #backdrop { display: none; position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; background: light-dark(rgb(232 232 237), rgb(32 32 36)); }
 .glassy #backdrop { display: block; }
-#backdrop .bend { position: absolute; inset: -24px; filter: url(#bend); }
-#backdrop .back { position: absolute; max-width: none; width: var(--bw); height: var(--bh); left: calc(var(--pl) * -1 + 24px); bottom: calc(var(--pb) * -1 + 24px); filter: blur(20px) saturate(1.7) brightness(0.9); }
+#backdrop .bend { position: absolute; left: -24px; right: -24px; bottom: -24px; height: calc(100vh + 48px); }
+.below #backdrop .bend { bottom: auto; top: -24px; }
+.island #backdrop .bend { left: 50%; right: auto; width: calc(100vw + 48px); translate: -50% 0; }
+.bent #backdrop .bend { filter: url(#bend-a); }
+.bent.flip #backdrop .bend { filter: url(#bend-b); }
+#backdrop .back { position: absolute; max-width: none; width: var(--bw); height: var(--bh); left: calc(var(--pl) * -1 + 24px); bottom: calc(var(--pb) * -1 + 24px); object-fit: fill; filter: blur(20px) saturate(1.7) brightness(0.9); }
 .below #backdrop .back { bottom: auto; top: calc(var(--pt) * -1 + 24px); }
 .island #backdrop .back { left: 50%; translate: -50% 0; }
 :root.glassy { --solid: 58%; }
@@ -85,8 +90,10 @@ body { margin: 0; overflow: hidden; }
   #lyrics-panel { transition: none; }
 }
 .player { flex: none; height: 110px; display: flex; align-items: center; gap: 12px; padding: 11px; }
+/* Room on the right for the resize edge, as wide as the left one has beside the cover. */
+:root:not(.medium, .tiny, .island) .player { padding-right: 18px; }
 /* Not draggable, so that it scrolls. */
-#lyrics { position: absolute; inset: auto 0 0; height: 130px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--dim) transparent; padding: 16px; border-bottom: 1px solid var(--line); -webkit-app-region: no-drag; user-select: text; }
+#lyrics { position: absolute; inset: auto 0 0; height: 130px; overflow-y: auto; scrollbar-width: none; padding: 16px; border-bottom: 1px solid var(--line); -webkit-app-region: no-drag; user-select: text; }
 .below #lyrics { inset: 0 0 auto; border-top: 1px solid var(--line); border-bottom: 0; }
 #lyrics:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 18px 18px 0 0; }
 #lyrics p { min-height: 1.4em; margin: 0 0 8px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-line; }
@@ -110,6 +117,15 @@ body { margin: 0; overflow: hidden; }
 @media (prefers-reduced-transparency: reduce) {
   #lyrics.synced .timed { filter: none; }
 }
+/* A line sung at a time goes there when clicked. */
+#lyrics.synced .timed { cursor: pointer; }
+#lyrics.synced .timed:not(.now):hover { color: var(--fg); }
+/* Moves the lyrics' timing, for a song whose lyrics run early or late. Shows under the pointer. */
+#offset { position: absolute; z-index: 1; top: 6px; right: 8px; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 9px; background: light-dark(rgb(255 255 255 / 70%), rgb(0 0 0 / 50%)); opacity: 0; transition: opacity 160ms; -webkit-app-region: no-drag; }
+#lyrics-panel:is(:hover, :focus-within) #offset { opacity: 1; }
+#offset button { width: 24px; height: 24px; }
+#offset svg { width: 14px; height: 14px; }
+#offset-value { min-width: 44px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
 #lyrics .source { margin: 16px 0 0; font-size: 12px; color: var(--dim); }
 #lyrics-btn[aria-pressed="true"] { color: var(--accent); }
 
@@ -163,7 +179,13 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 
 /* ---- The window style's smaller sizes; their widths and heights are in main/mini-player.ts. ---- */
 .player { position: relative; }
-.grip { position: absolute; z-index: 1; top: 0; bottom: 0; width: 20px; cursor: ew-resize; } /* over the cover, under the controls */
+/* On the glass beside the player, not in it, so that they stay when the lyrics take the player's place. Over the
+   cover, under the controls. */
+.grip { position: absolute; z-index: 1; bottom: 0; height: 110px; width: 20px; cursor: ew-resize; }
+.below .grip { top: 0; bottom: auto; }
+.medium .grip { height: 240px; }
+.tiny .grip { height: 178px; }
+:root.medium.open .grip { z-index: 5; top: 40px; bottom: 0; height: auto; } /* over the lyrics, under their Back button */
 .player :is(button, input) { position: relative; z-index: 3; }
 .grip[data-edge="-1"] { left: 0; }
 .grip[data-edge="1"] { right: 0; }
@@ -200,7 +222,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
    position move: blurring or scaling text redraws it every frame, which stutters. */
 :root.medium #lyrics-panel { position: absolute; inset: 0; height: auto; z-index: 4; visibility: hidden; translate: 0 14px; will-change: opacity, translate; transition: opacity 160ms ease, translate 160ms ease, visibility 0s 160ms; }
 :root.medium.open #lyrics-panel { opacity: 1; visibility: visible; translate: 0; transition: opacity 260ms ease 130ms, translate 380ms cubic-bezier(0.32, 0.72, 0, 1) 130ms, visibility 0s; }
-:root.medium .player { will-change: opacity, translate; transition: opacity 260ms ease 130ms, translate 380ms cubic-bezier(0.32, 0.72, 0, 1) 130ms, visibility 0s; }
+/* No will-change here: it would put the controls in a layer of their own, under the resize edges. */
+:root.medium .player { transition: opacity 260ms ease 130ms, translate 380ms cubic-bezier(0.32, 0.72, 0, 1) 130ms, visibility 0s; }
 :root.medium.open .player { visibility: hidden; opacity: 0; translate: 0 -10px; transition: opacity 160ms ease, translate 160ms ease, visibility 0s 160ms; }
 :root.medium #lyrics { inset: 40px 0 0; height: auto; padding: 8px 14px 14px; border: 0; }
 :root.medium #back { display: flex; align-items: center; gap: 2px; position: absolute; top: 6px; left: 8px; width: auto; height: 28px; padding: 0 8px 0 4px; }
