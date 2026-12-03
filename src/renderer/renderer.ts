@@ -249,6 +249,7 @@ function favicon(key: string, src: string, className: string): Node {
 
 const DRAG_TYPE ='application/x-tab';
 let draggedId: number | null = null;
+let draggedPinned = false;
 
 function clearDropMarks(): void {
   for (const node of document.querySelectorAll('.drop-before, .drop-after, .drop-into')) {
@@ -278,10 +279,10 @@ function dropTarget(node: HTMLElement, locate: (event: DragEvent) => TabDrop | n
 
 // Edges reorder. The middle of a loose tab, dragged onto from another tab, groups the two.
 function overTab(tab: TabState, node: HTMLElement, event: DragEvent): TabDrop | null {
-  if (tab.id === draggedId) return null;
+  if (tab.id === draggedId || tab.pinned !== draggedPinned) return null; // pinned and loose tabs do not mix
   const box = node.getBoundingClientRect();
   const x = (event.clientX - box.left) / box.width;
-  if (tab.groupId === null && x > 0.3 && x < 0.7) return { kind: 'merge', tabId: tab.id };
+  if (!tab.pinned && tab.groupId === null && x > 0.3 && x < 0.7) return { kind: 'merge', tabId: tab.id };
   return { kind: x < 0.5 ? 'before' : 'after', tabId: tab.id };
 }
 
@@ -291,7 +292,7 @@ function badge(count: number): HTMLSpanElement {
 
 function tabElement(tab: TabState, active: boolean): HTMLDivElement {
   const row = document.createElement('div');
-  row.className = (active ? 'tab active' : 'tab') + (tab.sleeping ? ' sleeping' : '') + (tab.split ? ' split' : '');
+  row.className = (active ? 'tab active' : 'tab') + (tab.sleeping ? ' sleeping' : '') + (tab.split ? ' split' : '') + (tab.pinned ? ' pinned' : '');
   row.dataset.tab = String(tab.id);
   // The active tab is already on screen, so it gets no preview.
   row.addEventListener('mouseenter', () => (active ? hidePreview() : hoverTab(tab)));
@@ -307,6 +308,7 @@ function tabElement(tab: TabState, active: boolean): HTMLDivElement {
   row.draggable = true;
   row.addEventListener('dragstart', (event) => {
     draggedId = tab.id;
+    draggedPinned = tab.pinned;
     event.dataTransfer?.setData(DRAG_TYPE, String(tab.id));
   });
   row.addEventListener('dragend', clearDropMarks);
@@ -339,7 +341,8 @@ function tabElement(tab: TabState, active: boolean): HTMLDivElement {
     sound.classList.add(tab.muted ? 'tab-muted' : 'tab-sound');
     row.append(sound);
   }
-  row.append(removeButton('Close tab', () => api.closeTab(tab.id)));
+  if (!tab.pinned) row.append(removeButton('Close tab', () => api.closeTab(tab.id)));
+  else if (active) row.title = tab.title || tab.url; // the others have the hover preview
   return row;
 }
 
@@ -358,7 +361,7 @@ function groupChip(group: GroupState): HTMLButtonElement {
   if (group.name) chip.append(span('', group.name));
   chip.addEventListener('click', () => api.updateGroup(group.id, { collapsed: !group.collapsed }));
   chip.addEventListener('contextmenu', () => openEditor(group.id));
-  dropTarget(chip, () => ({ kind: 'group', groupId: group.id }));
+  dropTarget(chip, () => (draggedPinned ? null : { kind: 'group', groupId: group.id }));
   chips.set(group.id, chip);
   return chip;
 }
@@ -485,7 +488,10 @@ function splitTabs(state: BrowserState): { shown: TabState[]; hidden: TabState[]
   const strip = el.tabs.parentElement as HTMLElement;
   const others = [document.getElementById('window-buttons'), el.newTab, el.incognitoBadge, profileBadge];
   const used = others.reduce((sum, node) => sum + (node && !node.hidden ? node.offsetWidth + 6 : 0), 0);
-  const max = Math.max(1, Math.floor((strip.clientWidth - 16 - used - 52) / 126)); // a tab is at least 120px wide, plus the gap
+  const pinned = state.tabs.filter((t) => t.pinned).length; // they come first and are always shown
+  // A tab is at least 120px wide and a pinned one 36px, each plus the gap.
+  const loose = Math.max(1, Math.floor((strip.clientWidth - 16 - used - 52 - pinned * 42) / 126));
+  const max = pinned + loose;
   if (state.tabs.length <= max) return { shown: state.tabs, hidden: [] };
   const shown = state.tabs.slice(0, max);
   const active = state.tabs.find((t) => t.id === state.activeId);

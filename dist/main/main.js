@@ -199,7 +199,7 @@ function snapshot({ tabs, groups, activeTab, pair }) {
     const unread = unreadByHost(tabs);
     return {
         isActivePinned: activeTab ? store_1.store.isPinned(activeTab.url) : false,
-        tabs: tabs.map((t) => ({ id: t.id, groupId: t.groupId, title: t.settings ? 'Settings' : t.title, url: (0, url_1.displayUrl)(t.url), favicon: t.favicon, loading: t.loading, sleeping: t.sleeping, unread: unreadOf(t), muted: t.view.webContents.isAudioMuted(), audible: t.view.webContents.isCurrentlyAudible(), split: pair?.includes(t) ?? false })),
+        tabs: tabs.map((t) => ({ id: t.id, groupId: t.groupId, pinned: t.pinned, title: t.settings ? 'Settings' : t.title, url: (0, url_1.displayUrl)(t.url), favicon: t.favicon, loading: t.loading, sleeping: t.sleeping, unread: unreadOf(t), muted: t.view.webContents.isAudioMuted(), audible: t.view.webContents.isCurrentlyAudible(), split: pair?.includes(t) ?? false })),
         favorites: store_1.store.pinned().map((site) => ({
             url: site.url,
             title: (0, url_1.withoutUnread)(site.title),
@@ -452,12 +452,30 @@ function newGroup(w, tab) {
     w.chrome.webContents.focus();
     w.chrome.webContents.send('group:edit', id);
 }
+function setPinned(w, tab, pinned) {
+    (0, groups_1.pinTab)(w.tabs, tab, pinned);
+    pruneGroups(w);
+    broadcast(w);
+}
+// A second tab with the same page, right after this one, in its group or among the pinned tabs.
+function duplicateTab(w, tab) {
+    const count = w.tabs.length;
+    createTab(w, (0, url_1.displayUrl)(tab.url));
+    const copy = w.activeTab;
+    if (!copy || w.tabs.length === count)
+        return; // the tab limit
+    copy.pinned = tab.pinned;
+    (0, groups_1.placeTab)(w.tabs, copy, tab, true);
+    broadcast(w);
+}
 function dropTab(w, tab, drop) {
     const { tabs, groups } = w;
     if (drop.kind === 'end') {
         (0, groups_1.placeTab)(tabs, tab, null, false);
     }
     else if (drop.kind === 'group') {
+        if (tab.pinned)
+            return;
         if (groups.some((g) => g.id === drop.groupId))
             setGroup(w, tab, drop.groupId);
         return;
@@ -468,7 +486,7 @@ function dropTab(w, tab, drop) {
             return;
         // Dropping onto the middle of a loose tab makes a new group out of the two.
         if (drop.kind === 'merge') {
-            if (target.groupId !== null)
+            if (target.groupId !== null || target.pinned || tab.pinned)
                 return;
             newGroup(w, target);
             if (target.groupId !== null)
@@ -499,18 +517,23 @@ async function previewTab(w, id) {
         await capture(w, w.activeTab);
     return findTab(w, id)?.preview ?? null;
 }
+// Closing several tabs at once leaves the pinned ones.
 function closeMany(w, doomed) {
     for (const t of doomed)
-        closeTab(w, t.id);
+        if (!t.pinned)
+            closeTab(w, t.id);
 }
 function showTabMenu(w, tab) {
     const wc = tab.view.webContents;
     const others = w.groups.filter((g) => g.id !== tab.groupId);
     electron_1.Menu.buildFromTemplate([
-        { label: 'Add tab to new group', click: () => newGroup(w, tab) },
+        { label: 'Duplicate tab', enabled: !tab.settings, click: () => duplicateTab(w, tab) },
+        { label: tab.pinned ? 'Unpin tab' : 'Pin tab', click: () => setPinned(w, tab, !tab.pinned) },
+        { type: 'separator' },
+        { label: 'Add tab to new group', visible: !tab.pinned, click: () => newGroup(w, tab) },
         {
             label: 'Add tab to group',
-            visible: others.length > 0,
+            visible: !tab.pinned && others.length > 0,
             submenu: others.map((g) => ({ label: g.name || `Unnamed (${g.color})`, click: () => setGroup(w, tab, g.id) })),
         },
         { label: 'Remove from group', visible: tab.groupId !== null, click: () => setGroup(w, tab, null) },
@@ -522,9 +545,9 @@ function showTabMenu(w, tab) {
         { label: w.pair ? 'Close split view' : tab === w.activeTab ? 'Split view' : 'Show beside the current tab', enabled: !tab.settings && !w.activeTab?.settings, click: () => toggleSplit(w, tab === w.activeTab ? undefined : tab.id) },
         { type: 'separator' },
         { label: 'Close tab', click: () => closeTab(w, tab.id) },
-        { label: 'Close other tabs', enabled: w.tabs.length > 1, click: () => closeMany(w, w.tabs.filter((t) => t !== tab)) },
-        { label: 'Close tabs to the right', enabled: w.tabs.indexOf(tab) < w.tabs.length - 1, click: () => closeMany(w, w.tabs.slice(w.tabs.indexOf(tab) + 1)) },
-        { label: 'Close all tabs', click: () => closeMany(w, [...w.tabs]) },
+        { label: 'Close other tabs', enabled: w.tabs.some((t) => t !== tab && !t.pinned), click: () => closeMany(w, w.tabs.filter((t) => t !== tab)) },
+        { label: 'Close tabs to the right', enabled: w.tabs.slice(w.tabs.indexOf(tab) + 1).some((t) => !t.pinned), click: () => closeMany(w, w.tabs.slice(w.tabs.indexOf(tab) + 1)) },
+        { label: 'Close all tabs', enabled: w.tabs.some((t) => !t.pinned), click: () => closeMany(w, [...w.tabs]) },
     ]).popup({ window: w.win });
 }
 function closeTab(w, id) {
@@ -567,7 +590,7 @@ function createTab(w, url, groupId = null, settings = false) {
         return;
     }
     const view = new electron_1.WebContentsView({ webPreferences: { ...webPreferences, partition: w.partition, preload: PAGE_PRELOAD } });
-    const tab = { id: nextId++, groupId: null, view, title: 'New Tab', url, favicon: null, loading: false, preview: null, sleeping: false, lastActive: Date.now(), media: false, settings };
+    const tab = { id: nextId++, groupId: null, pinned: false, view, title: 'New Tab', url, favicon: null, loading: false, preview: null, sleeping: false, lastActive: Date.now(), media: false, settings };
     tabs.push(tab);
     (0, groups_1.moveToGroup)(tabs, tab, groupId);
     const wc = view.webContents;
@@ -765,7 +788,7 @@ let appActive = true; // macOS
 const inBackground = () => IS_MAC ? !appActive : !windows.some((o) => !o.win.isDestroyed() && (o.win.isFocused() || !o.win.isEnabled()));
 // While the browser is minimized, in the background behind another app (or covered, for the island), a song playing
 // gets the mini player, also from behind another tab; Settings decide which of those (store.miniAuto). A video is
-// left to picture-in-picture.
+// left to picture-in-picture, and WhatsApp's voice notes and message sounds are not songs.
 let autoTurn = 0; // a newer call (a minimize also blurs) takes over from one still asking
 async function autoMiniPlayer(w, away) {
     const turn = ++autoTurn;
@@ -784,7 +807,7 @@ async function autoMiniPlayer(w, away) {
         if (attempt)
             await new Promise((resolve) => setTimeout(resolve, 700));
         // The tab in front first, as it is likely what was being listened to.
-        for (const tab of w.tabs.filter((t) => t.media && !t.sleeping).sort((a, b) => Number(b === w.activeTab) - Number(a === w.activeTab))) {
+        for (const tab of w.tabs.filter((t) => t.media && !t.sleeping && hostOf(t.url) !== 'web.whatsapp.com').sort((a, b) => Number(b === w.activeTab) - Number(a === w.activeTab))) {
             const media = await mediaOf(tab).catch(() => null);
             if (turn !== autoTurn || !w.away || w.win.isDestroyed() || (0, mini_player_1.hasMiniPlayer)())
                 return; // back already, or one is open
@@ -1445,7 +1468,7 @@ function saveSession(except = null) {
     if (normal.length === 0)
         return;
     // A tab showing an error page is saved as the page that failed, so being offline does not lose it.
-    const tabs = normal.flatMap((w, window) => w.tabs.map((t) => ({ url: (0, url_1.displayUrl)(t.url), title: t.title, favicon: t.favicon, groupId: t.groupId, active: t === w.activeTab, window })));
+    const tabs = normal.flatMap((w, window) => w.tabs.map((t) => ({ url: (0, url_1.displayUrl)(t.url), title: t.title, favicon: t.favicon, groupId: t.groupId, pinned: t.pinned, active: t === w.activeTab, window })));
     store_1.store.setLastSession(tabs.filter((t) => isRestorable(t.url)), normal.flatMap((w) => w.groups));
 }
 electron_1.app.on('will-quit', () => electron_1.globalShortcut.unregisterAll());
@@ -1470,8 +1493,14 @@ const isRestorable = (url) => url === url_1.HOME_URL || (/^https?:/.test(url) &&
 function restoreTabs(w, saved) {
     const groups = (0, groups_1.reviveGroups)(store_1.store.lastGroups(), saved.map((t) => t.groupId), () => nextGroupId++);
     w.groups.push(...groups.values());
-    for (const site of saved)
+    for (const site of saved) {
+        const count = w.tabs.length;
         createTab(w, site.url, groups.get(site.groupId ?? -1)?.id ?? null);
+        // Saved in strip order, so the pinned ones come first again.
+        if (site.pinned === true && w.tabs.length > count && w.activeTab)
+            (0, groups_1.pinTab)(w.tabs, w.activeTab, true);
+    }
+    broadcast(w);
     const front = w.tabs[saved.findIndex((t) => t.active)];
     if (front)
         activate(w, front);

@@ -11,7 +11,7 @@ import { parseNetwork } from '../shared/network';
 import { parseAppearance } from '../shared/appearance';
 import { secureOrigin } from '../shared/permissions';
 import { parseSuggestions, searchHistory, suggestQuery } from '../shared/suggest';
-import { GROUP_COLORS, moveToGroup, patchGroup, placeTab, reviveGroups } from '../shared/groups';
+import { GROUP_COLORS, moveToGroup, pinTab, patchGroup, placeTab, reviveGroups } from '../shared/groups';
 import { isNewer } from '../shared/version';
 import { gitUpdate } from './updates';
 import { exec, execFile } from 'child_process';
@@ -70,6 +70,7 @@ app.userAgentFallback = app.userAgentFallback.replace(new RegExp(` (${APP_NAME}|
 interface Tab {
   id: number;
   groupId: number | null;
+  pinned: boolean;
   view: WebContentsView;
   title: string;
   url: string;
@@ -193,7 +194,7 @@ function snapshot({ tabs, groups, activeTab, pair }: Win): BrowserState {
   const unread = unreadByHost(tabs);
   return {
     isActivePinned: activeTab ? store.isPinned(activeTab.url) : false,
-    tabs: tabs.map((t) => ({ id: t.id, groupId: t.groupId, title: t.settings ? 'Settings' : t.title, url: displayUrl(t.url), favicon: t.favicon, loading: t.loading, sleeping: t.sleeping, unread: unreadOf(t), muted: t.view.webContents.isAudioMuted(), audible: t.view.webContents.isCurrentlyAudible(), split: pair?.includes(t) ?? false })),
+    tabs: tabs.map((t) => ({ id: t.id, groupId: t.groupId, pinned: t.pinned, title: t.settings ? 'Settings' : t.title, url: displayUrl(t.url), favicon: t.favicon, loading: t.loading, sleeping: t.sleeping, unread: unreadOf(t), muted: t.view.webContents.isAudioMuted(), audible: t.view.webContents.isCurrentlyAudible(), split: pair?.includes(t) ?? false })),
     favorites: store.pinned().map((site) => ({
       url: site.url,
       title: withoutUnread(site.title),
@@ -438,11 +439,29 @@ function newGroup(w: Win, tab: Tab): void {
   w.chrome.webContents.send('group:edit', id);
 }
 
+function setPinned(w: Win, tab: Tab, pinned: boolean): void {
+  pinTab(w.tabs, tab, pinned);
+  pruneGroups(w);
+  broadcast(w);
+}
+
+// A second tab with the same page, right after this one, in its group or among the pinned tabs.
+function duplicateTab(w: Win, tab: Tab): void {
+  const count = w.tabs.length;
+  createTab(w, displayUrl(tab.url));
+  const copy = w.activeTab;
+  if (!copy || w.tabs.length === count) return; // the tab limit
+  copy.pinned = tab.pinned;
+  placeTab(w.tabs, copy, tab, true);
+  broadcast(w);
+}
+
 function dropTab(w: Win, tab: Tab, drop: TabDrop): void {
   const { tabs, groups } = w;
   if (drop.kind === 'end') {
     placeTab(tabs, tab, null, false);
   } else if (drop.kind === 'group') {
+    if (tab.pinned) return;
     if (groups.some((g) => g.id === drop.groupId)) setGroup(w, tab, drop.groupId);
     return;
   } else {
@@ -450,7 +469,7 @@ function dropTab(w: Win, tab: Tab, drop: TabDrop): void {
     if (!target || target === tab) return;
     // Dropping onto the middle of a loose tab makes a new group out of the two.
     if (drop.kind === 'merge') {
-      if (target.groupId !== null) return;
+      if (target.groupId !== null || target.pinned || tab.pinned) return;
       newGroup(w, target);
       if (target.groupId !== null) setGroup(w, tab, target.groupId);
       return;
@@ -478,18 +497,22 @@ async function previewTab(w: Win, id: number): Promise<string | null> {
   return findTab(w, id)?.preview ?? null;
 }
 
+// Closing several tabs at once leaves the pinned ones.
 function closeMany(w: Win, doomed: Tab[]): void {
-  for (const t of doomed) closeTab(w, t.id);
+  for (const t of doomed) if (!t.pinned) closeTab(w, t.id);
 }
 
 function showTabMenu(w: Win, tab: Tab): void {
   const wc = tab.view.webContents;
   const others = w.groups.filter((g) => g.id !== tab.groupId);
   Menu.buildFromTemplate([
-    { label: 'Add tab to new group', click: () => newGroup(w, tab) },
+    { label: 'Duplicate tab', enabled: !tab.settings, click: () => duplicateTab(w, tab) },
+    { label: tab.pinned ? 'Unpin tab' : 'Pin tab', click: () => setPinned(w, tab, !tab.pinned) },
+    { type: 'separator' },
+    { label: 'Add tab to new group', visible: !tab.pinned, click: () => newGroup(w, tab) },
     {
       label: 'Add tab to group',
-      visible: others.length > 0,
+      visible: !tab.pinned && others.length > 0,
       submenu: others.map((g) => ({ label: g.name || `Unnamed (${g.color})`, click: () => setGroup(w, tab, g.id) })),
     },
     { label: 'Remove from group', visible: tab.groupId !== null, click: () => setGroup(w, tab, null) },
@@ -501,9 +524,9 @@ function showTabMenu(w: Win, tab: Tab): void {
     { label: w.pair ? 'Close split view' : tab === w.activeTab ? 'Split view' : 'Show beside the current tab', enabled: !tab.settings && !w.activeTab?.settings, click: () => toggleSplit(w, tab === w.activeTab ? undefined : tab.id) },
     { type: 'separator' },
     { label: 'Close tab', click: () => closeTab(w, tab.id) },
-    { label: 'Close other tabs', enabled: w.tabs.length > 1, click: () => closeMany(w, w.tabs.filter((t) => t !== tab)) },
-    { label: 'Close tabs to the right', enabled: w.tabs.indexOf(tab) < w.tabs.length - 1, click: () => closeMany(w, w.tabs.slice(w.tabs.indexOf(tab) + 1)) },
-    { label: 'Close all tabs', click: () => closeMany(w, [...w.tabs]) },
+    { label: 'Close other tabs', enabled: w.tabs.some((t) => t !== tab && !t.pinned), click: () => closeMany(w, w.tabs.filter((t) => t !== tab)) },
+    { label: 'Close tabs to the right', enabled: w.tabs.slice(w.tabs.indexOf(tab) + 1).some((t) => !t.pinned), click: () => closeMany(w, w.tabs.slice(w.tabs.indexOf(tab) + 1)) },
+    { label: 'Close all tabs', enabled: w.tabs.some((t) => !t.pinned), click: () => closeMany(w, [...w.tabs]) },
   ]).popup({ window: w.win });
 }
 
@@ -546,7 +569,7 @@ function createTab(w: Win, url: string, groupId: number | null = null, settings 
     return;
   }
   const view = new WebContentsView({ webPreferences: { ...webPreferences, partition: w.partition, preload: PAGE_PRELOAD } });
-  const tab: Tab = { id: nextId++, groupId: null, view, title: 'New Tab', url, favicon: null, loading: false, preview: null, sleeping: false, lastActive: Date.now(), media: false, settings };
+  const tab: Tab = { id: nextId++, groupId: null, pinned: false, view, title: 'New Tab', url, favicon: null, loading: false, preview: null, sleeping: false, lastActive: Date.now(), media: false, settings };
   tabs.push(tab);
   moveToGroup(tabs, tab, groupId);
   const wc = view.webContents;
@@ -721,7 +744,7 @@ const inBackground = (): boolean =>
 
 // While the browser is minimized, in the background behind another app (or covered, for the island), a song playing
 // gets the mini player, also from behind another tab; Settings decide which of those (store.miniAuto). A video is
-// left to picture-in-picture.
+// left to picture-in-picture, and WhatsApp's voice notes and message sounds are not songs.
 let autoTurn = 0; // a newer call (a minimize also blurs) takes over from one still asking
 async function autoMiniPlayer(w: Win, away: boolean): Promise<void> {
   const turn = ++autoTurn;
@@ -737,7 +760,7 @@ async function autoMiniPlayer(w: Win, away: boolean): Promise<void> {
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise((resolve) => setTimeout(resolve, 700));
     // The tab in front first, as it is likely what was being listened to.
-    for (const tab of w.tabs.filter((t) => t.media && !t.sleeping).sort((a, b) => Number(b === w.activeTab) - Number(a === w.activeTab))) {
+    for (const tab of w.tabs.filter((t) => t.media && !t.sleeping && hostOf(t.url) !== 'web.whatsapp.com').sort((a, b) => Number(b === w.activeTab) - Number(a === w.activeTab))) {
       const media = await mediaOf(tab).catch(() => null);
       if (turn !== autoTurn || !w.away || w.win.isDestroyed() || hasMiniPlayer()) return; // back already, or one is open
       if (media?.playing && !media.canPip && w.tabs.includes(tab)) return openMini(w, tab, true);
@@ -1328,7 +1351,7 @@ function saveSession(except: Win | null = null): void {
   if (normal.length === 0) return;
   // A tab showing an error page is saved as the page that failed, so being offline does not lose it.
   const tabs = normal.flatMap((w, window) =>
-    w.tabs.map((t) => ({ url: displayUrl(t.url), title: t.title, favicon: t.favicon, groupId: t.groupId, active: t === w.activeTab, window })),
+    w.tabs.map((t) => ({ url: displayUrl(t.url), title: t.title, favicon: t.favicon, groupId: t.groupId, pinned: t.pinned, active: t === w.activeTab, window })),
   );
   store.setLastSession(tabs.filter((t) => isRestorable(t.url)), normal.flatMap((w) => w.groups));
 }
@@ -1356,7 +1379,13 @@ const isRestorable = (url: string): boolean => url === HOME_URL || (/^https?:/.t
 function restoreTabs(w: Win, saved: SavedTab[]): void {
   const groups = reviveGroups(store.lastGroups(), saved.map((t) => t.groupId), () => nextGroupId++);
   w.groups.push(...groups.values());
-  for (const site of saved) createTab(w, site.url, groups.get(site.groupId ?? -1)?.id ?? null);
+  for (const site of saved) {
+    const count = w.tabs.length;
+    createTab(w, site.url, groups.get(site.groupId ?? -1)?.id ?? null);
+    // Saved in strip order, so the pinned ones come first again.
+    if (site.pinned === true && w.tabs.length > count && w.activeTab) pinTab(w.tabs, w.activeTab, true);
+  }
+  broadcast(w);
   const front = w.tabs[saved.findIndex((t) => t.active)];
   if (front) activate(w, front);
 }

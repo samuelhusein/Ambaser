@@ -55,3 +55,26 @@ test('reviveGroups keeps only used, valid groups under new ids', () => {
   assert.equal(groups.get(5).color, 'grey');
   assert.equal(reviveGroups('junk', [1], () => 1).size, 0);
 });
+
+test('pinned tabs stay together at the left, outside groups', () => {
+  const { pinTab, placeTab } = require('../dist/shared/groups');
+  const tabs = make();
+  const [a, b, c, d] = tabs;
+  b.groupId = 1;
+  c.groupId = 1;
+  pinTab(tabs, c, true);
+  assert.equal(order(tabs), 'c a b1 d');
+  pinTab(tabs, d, true);
+  assert.equal(order(tabs), 'c d a b1');
+  placeTab(tabs, d, c, false);
+  assert.equal(order(tabs), 'd c a b1');
+  placeTab(tabs, d, b, true); // a pinned tab does not leave the pinned ones
+  assert.equal(order(tabs), 'c d a b1');
+  placeTab(tabs, c, null, false);
+  assert.equal(order(tabs), 'd c a b1');
+  placeTab(tabs, b, d, false); // and a loose one does not get among them
+  assert.equal(order(tabs), 'd c b a');
+  pinTab(tabs, d, false);
+  assert.equal(order(tabs), 'c d b a');
+  assert.deepEqual(tabs.map((t) => !!t.pinned), [true, false, false, false]);
+});

@@ -27,13 +27,29 @@ export function patchGroup(group: GroupState, patch: unknown): void {
   if (typeof collapsed === 'boolean') group.collapsed = collapsed;
 }
 
+// Pinned tabs are the first ones in the strip and are never in a group. Pinning puts a tab after the other pinned
+// ones; unpinning puts it before the first loose one.
+export function pinTab<T extends { groupId: number | null; pinned?: boolean }>(tabs: T[], tab: T, pinned: boolean): void {
+  const from = tabs.indexOf(tab);
+  if (from === -1 || !!tab.pinned === pinned) return;
+  tabs.splice(from, 1);
+  tab.pinned = pinned;
+  tab.groupId = null;
+  tabs.splice(tabs.filter((t) => t.pinned).length, 0, tab);
+}
+
 // Drag and drop: puts a tab next to the target and into the target's group. No target means the end, ungrouped.
-export function placeTab<T extends { groupId: number | null }>(tabs: T[], tab: T, target: T | null, after: boolean): void {
+// A pinned tab stays among the pinned ones and a loose one after them.
+export function placeTab<T extends { groupId: number | null; pinned?: boolean }>(tabs: T[], tab: T, target: T | null, after: boolean): void {
   const from = tabs.indexOf(tab);
   if (from === -1 || tab === target) return;
   tabs.splice(from, 1);
-  tab.groupId = target ? target.groupId : null;
-  tabs.splice(target ? tabs.indexOf(target) + (after ? 1 : 0) : tabs.length, 0, tab);
+  const same = target !== null && !!target.pinned === !!tab.pinned;
+  tab.groupId = same ? target.groupId : null;
+  // Dropped on the other side, or past the end while pinned: it goes to where the two sides meet.
+  const meet = tabs.filter((t) => t.pinned).length;
+  const at = same ? tabs.indexOf(target) + (after ? 1 : 0) : target || tab.pinned ? meet : tabs.length;
+  tabs.splice(at, 0, tab);
 }
 
 // Rebuilds saved (untrusted) groups for the restored tabs, under fresh ids. Keyed by the saved id.

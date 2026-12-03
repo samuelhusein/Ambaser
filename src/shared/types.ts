@@ -14,6 +14,7 @@ export interface GroupState {
 export interface TabState {
   id: number;
   groupId: number | null;
+  pinned: boolean; // a small tab at the left end that closing several tabs leaves alone
   title: string;
   url: string;
   favicon: string | null;
