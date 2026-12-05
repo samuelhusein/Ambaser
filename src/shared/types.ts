@@ -205,6 +205,7 @@ export interface BrowserApi {
   // A thumbnail of the tab as a data: URL, or null if there is none yet.
   previewTab(id: number): Promise<string | null>;
   dropTab(id: number, drop: TabDrop): void;
+  detachTab(id: number): void; // dragged out of the tab strip: into a new window, or the window it was dropped on
   isMac: boolean;
   isWindows: boolean; // the tab strip leaves room for the system window buttons
   windowAction(action: WindowAction): void;

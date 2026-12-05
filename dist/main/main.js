@@ -590,7 +590,7 @@ function createTab(w, url, groupId = null, settings = false) {
         return;
     }
     const view = new electron_1.WebContentsView({ webPreferences: { ...webPreferences, partition: w.partition, preload: PAGE_PRELOAD } });
-    const tab = { id: nextId++, groupId: null, pinned: false, view, title: 'New Tab', url, favicon: null, loading: false, preview: null, sleeping: false, lastActive: Date.now(), media: false, settings };
+    const tab = { id: nextId++, groupId: null, pinned: false, view, title: 'New Tab', url, favicon: null, loading: false, preview: null, sleeping: false, lastActive: Date.now(), media: false, settings, moveTo: (to) => (w = to) };
     tabs.push(tab);
     (0, groups_1.moveToGroup)(tabs, tab, groupId);
     const wc = view.webContents;
@@ -662,7 +662,7 @@ function createTab(w, url, groupId = null, settings = false) {
         if (w.activeTab === tab)
             void autoMiniPlayer(w, (hidden === true && (w.win.isMinimized() || covered)) || inBackground());
     });
-    wc.ipc.on('pip:back', () => showTab(w, tab));
+    wc.ipc.on('pip:back', () => showTab(tab));
     wc.on('found-in-page', (_event, result) => {
         if (w.activeTab === tab)
             w.chrome.webContents.send('find:result', result.activeMatchOrdinal, result.matches);
@@ -772,11 +772,83 @@ function createTab(w, url, groupId = null, settings = false) {
     else
         broadcast(w);
 }
+// Takes a tab with its page, its history and whatever is playing into another window of the same session, in
+// front. It leaves its group behind; the window it came from closes when it was its last tab.
+function moveTab(from, tab, to) {
+    const index = from.tabs.indexOf(tab);
+    if (from === to || index === -1 || from.partition !== to.partition || to.tabs.length >= MAX_TABS)
+        return false;
+    if (from.pair?.includes(tab))
+        endSplit(from);
+    if (from.activeTab === tab) {
+        from.win.contentView.removeChildView(tab.view);
+        from.activeTab = null;
+    }
+    from.tabs.splice(index, 1);
+    pruneGroups(from);
+    if (from.tabs.length === 0)
+        from.win.close();
+    else {
+        if (!from.activeTab)
+            activate(from, from.tabs[Math.min(index, from.tabs.length - 1)]);
+        layout(from);
+        broadcast(from);
+    }
+    const pinned = tab.pinned;
+    tab.pinned = false;
+    tab.groupId = null;
+    to.tabs.push(tab);
+    (0, groups_1.pinTab)(to.tabs, tab, pinned);
+    tab.moveTo(to);
+    activate(to, tab);
+    return true;
+}
+// A tab let go outside every tab strip gets a window of its own where it was dropped, as in Chrome. Let go over
+// another window's bar, it joins that window; the last tab of a window just takes its window along.
+function detachTab(w, tab) {
+    if (tab.settings)
+        return; // the settings panel belongs to the chrome of its window
+    const point = electron_1.screen.getCursorScreenPoint();
+    const overBar = (o) => {
+        const box = o.win.getContentBounds();
+        return o.win.isVisible() && !o.win.isMinimized() && point.x >= box.x && point.x < box.x + box.width && point.y >= box.y && point.y < box.y + CHROME_HEIGHT;
+    };
+    if (overBar(w))
+        return; // dropped back on its own bar, between the drop targets
+    const other = windows.find((o) => o !== w && o.partition === w.partition && overBar(o));
+    if (other) {
+        if (moveTab(w, tab, other))
+            other.win.focus();
+        return;
+    }
+    // Where the tab strip of the new window goes: under the pointer, a little in from its left edge.
+    const x = point.x - 120;
+    const y = point.y - 20;
+    if (w.tabs.length === 1) {
+        if (w.win.isMaximized())
+            w.win.unmaximize();
+        w.win.setPosition(x, y);
+        return;
+    }
+    const { width, height } = w.win.getNormalBounds();
+    createWindow(w.incognito, [], { from: w, tab, bounds: { x, y, width, height } });
+}
+// A tab dragged over from another window, dropped on this one's tab strip.
+function adoptTab(w, id) {
+    for (const from of windows) {
+        const tab = findTab(from, id);
+        if (!tab || tab.settings || !moveTab(from, tab, w))
+            continue;
+        w.win.focus();
+        return tab;
+    }
+    return undefined;
+}
 function openMini(w, tab, auto) {
     const player = {
         state: () => mediaOf(tab),
         command: (command, value) => mediaCommand(tab, command, value),
-        showTab: () => showTab(w, tab),
+        showTab: () => showTab(tab),
         closed: () => (w.held ||= w.away),
     };
     (0, mini_player_1.openMiniPlayer)(w.win, tab.view.webContents, player, auto);
@@ -839,8 +911,9 @@ electron_1.app.on('did-resign-active', () => {
 });
 electron_1.app.on('did-become-active', () => (appActive = true));
 // Brings the browser back to this tab, from picture-in-picture or the mini player.
-function showTab(w, tab) {
-    if (!w.tabs.includes(tab))
+function showTab(tab) {
+    const w = windows.find((o) => o.tabs.includes(tab)); // it may have been dragged to another window since
+    if (!w)
         return;
     if (w.win.isMinimized())
         w.win.restore();
@@ -1135,9 +1208,16 @@ function registerIpc() {
             win.setFullScreen(!win.isFullScreen());
     });
     onCommand('tab:drop', (w, id, drop) => {
-        const tab = findTab(w, id);
-        if (tab && typeof drop === 'object' && drop !== null)
+        if (typeof drop !== 'object' || drop === null)
+            return;
+        const tab = findTab(w, id) ?? adoptTab(w, id);
+        if (tab)
             dropTab(w, tab, drop);
+    });
+    onCommand('tab:detach', (w, id) => {
+        const tab = findTab(w, id);
+        if (tab)
+            detachTab(w, tab);
     });
     onCommand('tab:menu', (w, id) => {
         const tab = findTab(w, id);
@@ -1347,11 +1427,12 @@ const captionButtons = () => ({ color: '#00000000', symbolColor: electron_1.nati
 function applyAppearance() {
     electron_1.nativeTheme.themeSource = store_1.store.appearance().mode;
 }
-function createWindow(incognito = false, saved = []) {
+function createWindow(incognito = false, saved = [], torn) {
     const chromePreferences = { ...webPreferences, preload: path.join(__dirname, '../preload/preload.js') };
     const win = new electron_1.BrowserWindow({
         width: 1200,
         height: 800,
+        ...torn?.bounds,
         title: windowTitle(incognito),
         icon: ICON, // Windows and Linux; macOS uses the Dock icon set at startup
         autoHideMenuBar: true, // Windows/Linux: hidden until Alt is pressed; shortcuts keep working
@@ -1365,7 +1446,7 @@ function createWindow(incognito = false, saved = []) {
     });
     const chrome = new electron_1.WebContentsView({ webPreferences: chromePreferences });
     // A partition without "persist:" lives in memory only.
-    const partition = incognito ? `incognito-${++incognitoCount}` : WEB_PARTITION;
+    const partition = torn?.from.partition ?? (incognito ? `incognito-${++incognitoCount}` : WEB_PARTITION);
     const w = { win, chrome, tabs: [], groups: [], activeTab: null, dropdownHeight: 0, incognito, partition, away: false, held: false, pageFullscreen: false, finding: false, closed: [], pair: null };
     (0, app_pages_1.registerPages)(partition);
     (0, permissions_1.guardPermissions)(partition);
@@ -1424,8 +1505,9 @@ function createWindow(incognito = false, saved = []) {
         for (const tab of w.tabs.splice(0))
             tab.view.webContents.close();
         chrome.webContents.close();
-        // Electron never frees a session, so an incognito one is emptied by hand once its only window is gone.
-        if (incognito) {
+        // Electron never frees a session, so an incognito one is emptied by hand once its last window is gone (a tab
+        // dragged out of an incognito window takes the same session along).
+        if (incognito && !windows.some((o) => o.partition === partition)) {
             const ses = electron_1.session.fromPartition(partition);
             (0, downloads_1.forgetDownloads)(partition);
             (0, adblock_1.unwatchAdblock)(partition);
@@ -1454,7 +1536,9 @@ function createWindow(incognito = false, saved = []) {
     chrome.webContents.on('preload-error', (_e, file, err) => console.error(`preload error ${file}: ${err.message}`));
     chrome.webContents.on('console-message', (event) => console.log(`[chrome] ${event.message}`));
     void chrome.webContents.loadFile(path.join(__dirname, '../renderer/index.html'), { query: incognito ? { incognito: '1' } : {} });
-    if (saved.length === 0)
+    if (torn)
+        moveTab(torn.from, torn.tab, w);
+    else if (saved.length === 0)
         createTab(w, url_1.HOME_URL);
     else
         restoreTabs(w, saved);

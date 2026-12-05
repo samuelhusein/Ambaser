@@ -15,6 +15,7 @@ const api = {
     closeTab: (id) => electron_1.ipcRenderer.send('tab:close', id),
     openSettings: () => electron_1.ipcRenderer.send('settings:open'),
     dropTab: (id, drop) => electron_1.ipcRenderer.send('tab:drop', id, drop),
+    detachTab: (id) => electron_1.ipcRenderer.send('tab:detach', id),
     previewTab: (id) => electron_1.ipcRenderer.invoke('tab:preview', String(id)),
     home: () => electron_1.ipcRenderer.send('nav:home'),
     setAppearance: (appearance) => electron_1.ipcRenderer.send('appearance:set', appearance),

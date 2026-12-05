@@ -15,6 +15,7 @@ const api: BrowserApi = {
   closeTab: (id: number) => ipcRenderer.send('tab:close', id),
   openSettings: () => ipcRenderer.send('settings:open'),
   dropTab: (id: number, drop: TabDrop) => ipcRenderer.send('tab:drop', id, drop),
+  detachTab: (id: number) => ipcRenderer.send('tab:detach', id),
   previewTab: (id: number) => ipcRenderer.invoke('tab:preview', String(id)),
   home: () => ipcRenderer.send('nav:home'),
   setAppearance: (appearance: { mode: string; theme: string }) => ipcRenderer.send('appearance:set', appearance),

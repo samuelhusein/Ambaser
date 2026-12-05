@@ -311,7 +311,12 @@ function tabElement(tab: TabState, active: boolean): HTMLDivElement {
     draggedPinned = tab.pinned;
     event.dataTransfer?.setData(DRAG_TYPE, String(tab.id));
   });
-  row.addEventListener('dragend', clearDropMarks);
+  row.addEventListener('dragend', (event) => {
+    clearDropMarks();
+    draggedId = null;
+    // No tab strip took it: main gives it a window of its own where it was let go, or the window under it.
+    if (event.dataTransfer?.dropEffect === 'none') api.detachTab(tab.id);
+  });
   dropTarget(row, (event) => overTab(tab, row, event));
   row.addEventListener('click', () => {
     if (tab.id === settingsTab) return void openSettings(); // its panel may have been closed by something else
