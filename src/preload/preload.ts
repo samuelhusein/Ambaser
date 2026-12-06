@@ -43,6 +43,7 @@ const api: BrowserApi = {
   focusPage: () => ipcRenderer.send('page:focus'),
   toggleAdblock: () => ipcRenderer.send('adblock:toggle'),
   setLyrics: (on: boolean) => ipcRenderer.send('lyrics:set', on),
+  setWaPrivacy: (which: 'chat' | 'profile', on: boolean) => ipcRenderer.send('wa:privacy', which, on),
   setMiniIsland: (on: boolean) => ipcRenderer.send('mini:style', on),
   setMiniGlass: (on: boolean) => ipcRenderer.send('mini:glass', on),
   setMiniAuto: (when: string) => ipcRenderer.send('mini:auto', when),

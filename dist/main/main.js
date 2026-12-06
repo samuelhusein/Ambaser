@@ -62,6 +62,7 @@ const mini_player_1 = require("./mini-player");
 const profiles_1 = require("./profiles");
 const qrcode_generator_1 = __importDefault(require("qrcode-generator"));
 const downloads_1 = require("./downloads");
+const wa_privacy_1 = require("./wa-privacy");
 const history_1 = require("./history");
 const media_1 = require("../shared/media");
 const CHROME_HEIGHT = 120; // tab strip 40 + toolbar 44 + pinned bar 36
@@ -72,6 +73,7 @@ const APP_NAME = 'Ambaser';
 const ICON = path.join(__dirname, '../../assets/icon.png');
 const PAGE_PRELOAD = path.join(__dirname, '../preload/page.js');
 (0, app_pages_1.registerScheme)();
+(0, wa_privacy_1.watchWaPrivacy)();
 // DRM (Spotify, Netflix): the castLabs build of Electron fetches Widevine on first start; plain Electron has no `components`.
 const { components } = require('electron');
 // Lower memory use: cap the JS heap and the disk cache, and skip the spare renderer process.
@@ -109,6 +111,10 @@ const webPreferences = {
     allowRunningInsecureContent: false,
 };
 const windows = [];
+(0, wa_privacy_1.listenWaPrivacy)(() => {
+    for (const win of windows)
+        broadcast(win);
+});
 // Where the private repo's releases are served (worker/index.js); set as "updateUrl" in package.json.
 const updateUrl = () => {
     try {
@@ -212,6 +218,8 @@ function snapshot({ tabs, groups, activeTab, pair }) {
         appearance: store_1.store.appearance(),
         adblock: store_1.store.adblock(),
         lyrics: store_1.store.lyrics(),
+        waBlurChat: store_1.store.waBlurChat(),
+        waBlurProfile: store_1.store.waBlurProfile(),
         miniIsland: store_1.store.miniIsland(),
         miniGlass: store_1.store.miniGlass(),
         miniAuto: store_1.store.miniAuto(),
@@ -594,6 +602,7 @@ function createTab(w, url, groupId = null, settings = false) {
     tabs.push(tab);
     (0, groups_1.moveToGroup)(tabs, tab, groupId);
     const wc = view.webContents;
+    wc.on('preload-error', (_event, file, err) => console.error(`preload error ${file}: ${err.message}`));
     // A click on a page of the split view makes it the one the address bar and the shortcuts act on.
     wc.on('focus', () => {
         if (w.pair?.includes(tab) && w.activeTab !== tab)
@@ -1136,6 +1145,7 @@ function registerIpc() {
         for (const win of windows)
             broadcast(win);
     });
+    onCommand('wa:privacy', (_w, which, on) => (0, wa_privacy_1.chooseWaPrivacy)(which, on));
     onCommand('mini:style', (_w, on) => {
         if (typeof on !== 'boolean' || on === store_1.store.miniIsland())
             return;
