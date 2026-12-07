@@ -434,6 +434,12 @@ function drawAppearance() {
 const lyricsButtons = document.querySelectorAll('[data-lyrics]');
 for (const b of lyricsButtons)
     b.addEventListener('click', () => api.setLyrics(b.dataset.lyrics === 'on'));
+const waChatButtons = document.querySelectorAll('[data-wa-chat]');
+for (const b of waChatButtons)
+    b.addEventListener('click', () => api.setWaPrivacy('chat', b.dataset.waChat === 'on'));
+const waProfileButtons = document.querySelectorAll('[data-wa-profile]');
+for (const b of waProfileButtons)
+    b.addEventListener('click', () => api.setWaPrivacy('profile', b.dataset.waProfile === 'on'));
 const miniButtons = document.querySelectorAll('[data-mini]');
 for (const b of miniButtons)
     b.addEventListener('click', () => api.setMiniIsland(b.dataset.mini === 'island'));
@@ -553,6 +559,10 @@ function render(state) {
     adblockButton.setAttribute('aria-pressed', String(state.adblock));
     for (const b of lyricsButtons)
         b.setAttribute('aria-pressed', String((b.dataset.lyrics === 'on') === state.lyrics));
+    for (const b of waChatButtons)
+        b.setAttribute('aria-pressed', String((b.dataset.waChat === 'on') === state.waBlurChat));
+    for (const b of waProfileButtons)
+        b.setAttribute('aria-pressed', String((b.dataset.waProfile === 'on') === state.waBlurProfile));
     for (const b of miniButtons)
         b.setAttribute('aria-pressed', String((b.dataset.mini === 'island') === state.miniIsland));
     for (const b of glassButtons)
@@ -1682,6 +1692,8 @@ function paletteCommands() {
         command('Settings', 'sliders', () => api.openSettings(), '', ['preferences', 'options']),
         command('Downloads', 'download', () => openDownloads(), '', ['files']),
         command(state?.adblock ? 'Turn off the ad blocker' : 'Turn on the ad blocker', 'shield', () => api.toggleAdblock(), '', ['ads', 'block']),
+        command(state?.waBlurChat ? 'Show WhatsApp chats' : 'Blur WhatsApp chats', 'lock', () => api.setWaPrivacy('chat', !state?.waBlurChat), '', ['privacy', 'whatsapp', 'blur']),
+        command(state?.waBlurProfile ? 'Show WhatsApp profiles' : 'Blur WhatsApp profiles', 'user', () => api.setWaPrivacy('profile', !state?.waBlurProfile), '', ['privacy', 'whatsapp', 'blur', 'photo']),
         command(state?.isActivePinned ? 'Unpin this page' : 'Pin this page', 'star', () => api.togglePin(), `${mod}D`, ['favorite', 'bookmark']),
         command('Reload page', 'reload', () => api.reload(), `${mod}R`, ['refresh']),
         command('Go back', 'back', () => api.back(), `${mod}[`),

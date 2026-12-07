@@ -24,6 +24,7 @@ import { askScreenAccess, closeAutoMiniPlayer, closeMiniPlayer, hasMiniPlayer, i
 import { addProfile, currentProfile, listProfiles, mustPickProfile, openProfile, relaunchArgs, removeProfile, updateProfile, useProfile, watchProfiles, whyKeep } from './profiles';
 import qrcode from 'qrcode-generator';
 import { downloadAction, downloadList, forgetDownloads, onDownloadsChange } from './downloads';
+import { chooseWaPrivacy, listenWaPrivacy, watchWaPrivacy } from './wa-privacy';
 import { allHistory, clearHistory, loadHistory, recordVisit, removeVisit, retitle, setFavicon } from './history';
 import type { BrowserState, UpdateInfo, GroupState, MediaCommand, MediaInfo, MiniAuto, SiteInfo, TabDrop } from '../shared/types';
 import { MEDIA_COMMANDS, parseMedia } from '../shared/media';
@@ -37,6 +38,7 @@ const ICON = path.join(__dirname, '../../assets/icon.png');
 const PAGE_PRELOAD = path.join(__dirname, '../preload/page.js');
 
 registerScheme();
+watchWaPrivacy();
 
 // DRM (Spotify, Netflix): the castLabs build of Electron fetches Widevine on first start; plain Electron has no `components`.
 const { components } = require('electron') as { components?: { whenReady(): Promise<unknown> } };
@@ -112,6 +114,9 @@ interface Win {
 }
 
 const windows: Win[] = [];
+listenWaPrivacy(() => {
+  for (const win of windows) broadcast(win);
+});
 // Where the private repo's releases are served (worker/index.js); set as "updateUrl" in package.json.
 const updateUrl = (): string => {
   try {
@@ -208,6 +213,8 @@ function snapshot({ tabs, groups, activeTab, pair }: Win): BrowserState {
     appearance: store.appearance(),
     adblock: store.adblock(),
     lyrics: store.lyrics(),
+    waBlurChat: store.waBlurChat(),
+    waBlurProfile: store.waBlurProfile(),
     miniIsland: store.miniIsland(),
     miniGlass: store.miniGlass(),
     miniAuto: store.miniAuto(),
@@ -574,6 +581,7 @@ function createTab(w: Win, url: string, groupId: number | null = null, settings 
   tabs.push(tab);
   moveToGroup(tabs, tab, groupId);
   const wc = view.webContents;
+  wc.on('preload-error', (_event, file, err) => console.error(`preload error ${file}: ${err.message}`));
   // A click on a page of the split view makes it the one the address bar and the shortcuts act on.
   wc.on('focus', () => {
     if (w.pair?.includes(tab) && w.activeTab !== tab) activate(w, tab);
@@ -1069,6 +1077,7 @@ function registerIpc(): void {
     store.setLyrics(on);
     for (const win of windows) broadcast(win);
   });
+  onCommand('wa:privacy', (_w, which, on) => chooseWaPrivacy(which, on));
   onCommand('mini:style', (_w, on) => {
     if (typeof on !== 'boolean' || on === store.miniIsland()) return;
     store.setMiniIsland(on);

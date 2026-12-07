@@ -43,6 +43,7 @@ const api = {
     focusPage: () => electron_1.ipcRenderer.send('page:focus'),
     toggleAdblock: () => electron_1.ipcRenderer.send('adblock:toggle'),
     setLyrics: (on) => electron_1.ipcRenderer.send('lyrics:set', on),
+    setWaPrivacy: (which, on) => electron_1.ipcRenderer.send('wa:privacy', which, on),
     setMiniIsland: (on) => electron_1.ipcRenderer.send('mini:style', on),
     setMiniGlass: (on) => electron_1.ipcRenderer.send('mini:glass', on),
     setMiniAuto: (when) => electron_1.ipcRenderer.send('mini:auto', when),

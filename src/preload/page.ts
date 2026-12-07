@@ -230,6 +230,164 @@ ipcRenderer.on('swipe:end', endSwipe);
 
 document.addEventListener('visibilitychange', () => ipcRenderer.send('page:visibility', document.hidden));
 
+// The sandboxed preload cannot load another file, so the lock button lives here.
+// Tried more than once: this script can run before the address or the document exists.
+const WA_BUTTON_ID = 'ambaser-wa-privacy';
+const WA_BUTTON_SIZE = 44;
+let waButtonMounted = false;
+
+function placeWaButtonOnPage(right: unknown, bottom: unknown): { right: number; bottom: number } {
+  const margin = 8;
+  const width = window.innerWidth || 1200;
+  const height = window.innerHeight || 800;
+  const maxRight = Math.max(margin, width - WA_BUTTON_SIZE - margin);
+  const maxBottom = Math.max(margin, height - WA_BUTTON_SIZE - margin);
+  const r = typeof right === 'number' && Number.isFinite(right) ? right : 20;
+  const b = typeof bottom === 'number' && Number.isFinite(bottom) ? bottom : 96;
+  return { right: Math.min(maxRight, Math.max(margin, r)), bottom: Math.min(maxBottom, Math.max(margin, b)) };
+}
+
+function mountWaButton(): void {
+  if (waButtonMounted || location.hostname !== 'web.whatsapp.com') return;
+  const parent = document.body || document.documentElement;
+  if (!parent) return;
+  waButtonMounted = true;
+
+  const host = document.createElement('div');
+  host.id = WA_BUTTON_ID;
+  const fab = document.createElement('button');
+  fab.type = 'button';
+  fab.setAttribute('aria-label', 'WhatsApp privacy');
+  fab.title = 'WhatsApp privacy';
+  fab.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const panel = document.createElement('div');
+  panel.hidden = true;
+  panel.innerHTML = `<p class="ambaser-wa-title">Privacy</p>
+    <div class="ambaser-wa-row"><span>Blur chats</span><div role="group" aria-label="Blur chats">
+      <button type="button" data-which="chat" data-on="off">Off</button>
+      <button type="button" data-which="chat" data-on="on">On</button>
+    </div></div>
+    <div class="ambaser-wa-row"><span>Blur profiles</span><div role="group" aria-label="Blur profiles">
+      <button type="button" data-which="profile" data-on="off">Off</button>
+      <button type="button" data-which="profile" data-on="on">On</button>
+    </div></div>`;
+  host.append(fab, panel);
+
+  let state = { chat: false, profile: false, ...placeWaButtonOnPage(20, 96) };
+  let open = false;
+  let drag: { x: number; y: number; right: number; bottom: number; moved: boolean } | null = null;
+
+  const markBlur = (): void => {
+    document.documentElement.toggleAttribute('data-ambaser-blur-chat', state.chat);
+    document.documentElement.toggleAttribute('data-ambaser-blur-profile', state.profile);
+  };
+  const paint = (): void => {
+    markBlur();
+    const live = state.chat || state.profile;
+    host.style.cssText = `position:fixed;z-index:2147483647;right:${state.right}px;bottom:${state.bottom}px;width:${WA_BUTTON_SIZE}px;height:${WA_BUTTON_SIZE}px;display:block;overflow:visible;margin:0;padding:0;border:0;background:transparent;pointer-events:none`;
+    const fill = live ? '#0a66c2' : '#1c1e22';
+    const ring = live ? '#8eb7ff' : '#f5f5f7';
+    fab.style.cssText = `position:absolute;inset:0;width:${WA_BUTTON_SIZE}px;height:${WA_BUTTON_SIZE}px;display:grid;place-items:center;margin:0;padding:0;border-radius:50%;border:2px solid ${ring} !important;background:${fill} !important;color:#f5f5f7 !important;box-shadow:0 8px 24px rgba(0,0,0,.45);cursor:pointer !important;pointer-events:auto;touch-action:none`;
+    fab.setAttribute('aria-expanded', String(open));
+    panel.style.cssText = `position:absolute;right:0;bottom:52px;width:232px;box-sizing:border-box;padding:12px;border-radius:14px;border:1px solid rgba(0,0,0,.12);background:#fbfbfd;color:#1d1d1f;box-shadow:0 12px 40px rgba(0,0,0,.28);font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;pointer-events:auto;display:${open ? 'block' : 'none'}`;
+    const title = panel.querySelector<HTMLElement>('p');
+    if (title) title.style.cssText = 'margin:0 0 4px;font-size:12px;font-weight:600;color:#4f5058';
+    for (const row of panel.querySelectorAll<HTMLElement>('.ambaser-wa-row')) row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px';
+    for (const group of panel.querySelectorAll<HTMLElement>('[role="group"]')) group.style.cssText = 'display:flex;padding:2px;border-radius:9px;background:rgba(0,0,0,.06)';
+    for (const button of panel.querySelectorAll('button')) {
+      const pressed = (button.dataset.on === 'on') === (button.dataset.which === 'chat' ? state.chat : state.profile);
+      button.setAttribute('aria-pressed', String(pressed));
+      button.style.cssText = `width:48px;height:24px;margin:0;padding:0;border:0;border-radius:7px;font:inherit;font-size:12px;cursor:pointer;background:${pressed ? '#fff' : 'transparent'};color:${pressed ? '#1d1d1f' : '#4f5058'};font-weight:${pressed ? 600 : 400}`;
+    }
+  };
+  const setOpen = (next: boolean): void => {
+    open = next;
+    panel.hidden = !open;
+    paint();
+    if (!open) return;
+    const rect = panel.getBoundingClientRect();
+    if (rect.top < 8) panel.style.top = '52px';
+    if (rect.left < 8) {
+      panel.style.left = '0';
+      panel.style.right = 'auto';
+    }
+  };
+  const apply = (value: unknown): void => {
+    if (typeof value !== 'object' || value === null) return;
+    const row = value as { chat?: unknown; profile?: unknown; right?: unknown; bottom?: unknown };
+    if (typeof row.chat !== 'boolean' || typeof row.profile !== 'boolean') return;
+    state = { chat: row.chat, profile: row.profile, ...placeWaButtonOnPage(row.right, row.bottom) };
+    paint();
+  };
+
+  fab.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    drag = { x: event.clientX, y: event.clientY, right: state.right, bottom: state.bottom, moved: false };
+    fab.setPointerCapture(event.pointerId);
+  });
+  fab.addEventListener('pointermove', (event) => {
+    if (!drag) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true;
+    state = { ...state, ...placeWaButtonOnPage(drag.right - dx, drag.bottom - dy) };
+    paint();
+  });
+  fab.addEventListener('pointerup', (event) => {
+    if (!drag) return;
+    event.stopPropagation();
+    const moved = drag.moved;
+    drag = null;
+    if (moved) ipcRenderer.send('wa:privacy-place', state.right, state.bottom);
+    else setOpen(!open);
+  });
+  fab.addEventListener('pointercancel', () => (drag = null));
+  panel.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const button = event.target;
+    if (!(button instanceof HTMLButtonElement)) return;
+    const which = button.dataset.which;
+    if (which !== 'chat' && which !== 'profile') return;
+    const on = button.dataset.on === 'on';
+    state = which === 'chat' ? { ...state, chat: on } : { ...state, profile: on };
+    paint();
+    ipcRenderer.send('wa:privacy-toggle', which, on);
+  });
+  window.addEventListener('pointerdown', (event) => {
+    if (open && !host.contains(event.target as Node)) setOpen(false);
+  }, true);
+  window.addEventListener('keydown', (event) => {
+    if (open && event.key === 'Escape') setOpen(false);
+  });
+  window.addEventListener('resize', () => {
+    const spot = placeWaButtonOnPage(state.right, state.bottom);
+    if (spot.right === state.right && spot.bottom === state.bottom) return;
+    state = { ...state, ...spot };
+    paint();
+    ipcRenderer.send('wa:privacy-place', spot.right, spot.bottom);
+  });
+
+  ipcRenderer.on('wa:privacy-state', (_event, value: unknown) => apply(value));
+  try {
+    apply(ipcRenderer.sendSync('wa:privacy-state'));
+  } catch (err) {
+    console.error(`whatsapp privacy button: ${(err as Error).message}`);
+  }
+  paint();
+  parent.append(host);
+  new MutationObserver(() => {
+    const home = document.body || document.documentElement;
+    if (home && !host.isConnected) home.append(host);
+  }).observe(parent, { childList: true });
+}
+
+mountWaButton();
+document.addEventListener('DOMContentLoaded', mountWaButton);
+window.addEventListener('pageshow', mountWaButton);
+
 // Picture-in-picture's "back to tab" button only closes the small window; the browser has to come back by
 // itself. Its close button pauses the video, which tells the two apart.
 document.addEventListener('leavepictureinpicture', (event) => {
