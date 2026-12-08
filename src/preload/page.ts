@@ -384,6 +384,31 @@ function mountWaButton(): void {
   }).observe(parent, { childList: true });
 }
 
+// Marks the message bubble under the pointer, which the blur leaves readable. The bubble is the outermost
+// box with its own background that is narrower than the message line.
+let waOpenBubble: Element | null = null;
+
+function openWaBubble(target: EventTarget | null): void {
+  let found: Element | null = null;
+  const row = target instanceof Element ? target.closest('#main [data-id]') : null;
+  if (row) {
+    const limit = row.getBoundingClientRect().width - 20;
+    for (let el = target as Element | null; el && el !== row; el = el.parentElement) {
+      if (el.getBoundingClientRect().width < limit && getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)') found = el;
+    }
+  }
+  if (found === waOpenBubble) return;
+  waOpenBubble?.removeAttribute('data-ambaser-open');
+  found?.setAttribute('data-ambaser-open', '');
+  waOpenBubble = found;
+}
+
+if (location.hostname === 'web.whatsapp.com') {
+  document.addEventListener('mouseover', (event) => openWaBubble(event.target), true);
+  document.documentElement?.addEventListener('mouseleave', () => openWaBubble(null));
+  window.addEventListener('blur', () => openWaBubble(null));
+}
+
 mountWaButton();
 document.addEventListener('DOMContentLoaded', mountWaButton);
 window.addEventListener('pageshow', mountWaButton);

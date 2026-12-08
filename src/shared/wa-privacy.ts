@@ -73,8 +73,14 @@ const SHEET = ':is([data-testid="drawer-right"], [data-testid="chat-info-drawer"
 const NOT_EMOJI = ':not([data-emoji]):not(.emoji):not([class*="emoji"]):not([src*="emoji"])' +
   ':not(span[dir] *):not(span[title] *):not(span.selectable-text *):not(.selectable-text *)';
 const CHAT_MEDIA = `#main :is(img, video):not(header *):not(footer *)${NOT_EMOJI}`;
-const CHAT_MEDIA_BOX = `#main [style*="blob:"]:not(:has([data-id])):not(header *):not(footer *)${NOT_EMOJI}`;
+// A video that has not been played is often only a thumbnail painted as a background, as data: or blob:.
+const CHAT_MEDIA_BOX = `#main :is([style*="blob:"], [style*="data:image"]):not(:has([data-id])):not(header *):not(footer *)${NOT_EMOJI}`;
 const CHAT_MEDIA_CANVAS = `${MESSAGE} canvas${NOT_EMOJI}`;
+// A message opens while the pointer is on its bubble. data-id is the whole line, as wide as the chat,
+// and WhatsApp gives the bubble no stable name, so the page preload finds it and marks it.
+const OPEN_BUBBLE = `${MESSAGE} [data-ambaser-open]`;
+const MEDIA = ':is(img, video, canvas, [style*="blob:"], [style*="data:image"])';
+const IN_CHAT = ':not(header *):not(footer *)';
 
 function innerText(scope: string): string {
   return `${scope} :is(${TEXT_BITS}):not(:has(:is(${TEXT_BITS})))`;
@@ -109,7 +115,7 @@ function veil(attr: string, selector: string, radius: string): string {
   const shadow = '0 0 8px #111b21, 0 0 8px #e9edef';
   return [
     painted(attr, plain, `blur(${radius})`),
-    rule(attr, `${mixed},\n${mixed} :is(span, div)`, `  color: transparent !important;\n  -webkit-text-fill-color: transparent !important;\n  text-shadow: ${shadow} !important;`),
+    rule(attr, `${mixed},\n${mixed} :is(span, div, a, strong, em, del, code)`, `  -webkit-text-fill-color: transparent !important;\n  text-shadow: ${shadow} !important;`),
   ].join('');
 }
 
@@ -118,7 +124,7 @@ function unveil(attr: string, selector: string): string {
   const mixed = `${selector}:is(:has(img), :has(canvas))`;
   return [
     clear(attr, plain),
-    rule(attr, `${mixed},\n${mixed} :is(span, div)`, '  color: inherit !important;\n  -webkit-text-fill-color: currentColor !important;\n  text-shadow: none !important;'),
+    rule(attr, `${mixed},\n${mixed} :is(span, div, a, strong, em, del, code)`, '  -webkit-text-fill-color: currentColor !important;\n  text-shadow: none !important;'),
   ].join('');
 }
 
@@ -127,18 +133,19 @@ const PROFILE = 'data-ambaser-blur-profile';
 
 function chatCss(): string {
   const listText = innerText(LIST_ROW);
-  const messageText = innerText(MESSAGE);
+  // In a message the outermost one is taken: a mention is a text element inside the text, and picking
+  // the innermost would blur the mentioned name and leave the sentence around it readable.
+  const messageText = `${MESSAGE} :is(${TEXT_BITS}):not(:is(${TEXT_BITS}) *)`;
   const titleText = innerText(HEADER);
   return [
     veil(CHAT, listText, '6px'),
     unveil(CHAT, innerText(`${LIST_ROW}:is(:hover, :focus-within)`)),
     veil(CHAT, messageText, '8px'),
-    unveil(CHAT, innerText(`${MESSAGE}:is(:hover, :focus-within)`)),
+    unveil(CHAT, `${OPEN_BUBBLE}[data-ambaser-open] :is(${TEXT_BITS})`),
     painted(CHAT, `${CHAT_MEDIA},\n${CHAT_MEDIA_BOX},\n${CHAT_MEDIA_CANVAS}`, 'blur(14px)'),
-    clear(CHAT, `#main :is(img, video):is(:hover, :focus-within):not(header *):not(footer *)${NOT_EMOJI}`),
-    clear(CHAT, `#main [style*="blob:"]:is(:hover, :focus-within):not(:has([data-id])):not(header *):not(footer *)${NOT_EMOJI}`),
-    clear(CHAT, `${MESSAGE}:is(:hover, :focus-within) :is(img, video, canvas):not(header *):not(footer *)${NOT_EMOJI}`),
-    clear(CHAT, `${MESSAGE} canvas:is(:hover, :focus-within)${NOT_EMOJI}`),
+    // Everything in the marked bubble. A sticker has no bubble, so it opens when pointed at itself.
+    clear(CHAT, `${OPEN_BUBBLE} ${MEDIA}${IN_CHAT}${NOT_EMOJI}`),
+    clear(CHAT, `${MESSAGE} ${MEDIA}:is([data-ambaser-open], :hover, :focus-within)${IN_CHAT}${NOT_EMOJI}`),
     veil(CHAT, titleText, '6px'),
     unveil(CHAT, innerText(`${HEADER}:is(:hover, :focus-within)`)),
   ].join('');
