@@ -72,7 +72,11 @@ const SHEET = ':is([data-testid="drawer-right"], [data-testid="chat-info-drawer"
 // The header portrait is a profile photo, and the composer preview stays sharp while it is typed.
 const NOT_EMOJI = ':not([data-emoji]):not(.emoji):not([class*="emoji"]):not([src*="emoji"])' +
   ':not(span[dir] *):not(span[title] *):not(span.selectable-text *):not(.selectable-text *)';
-const CHAT_MEDIA = `#main :is(img, video):not(header *):not(footer *)${NOT_EMOJI}`;
+// A profile photo is loaded from WhatsApp's picture servers, while sent media arrives as blob: or data:.
+// In a group the sender's photo sits inside the message, and it belongs to the profile blur only.
+const PHOTO = ':is([src*="pps.whatsapp.net"], [src*=".cdn.whatsapp.net"])';
+const CHAT_MEDIA = `#main :is(img, video):not(header *):not(footer *):not(${PHOTO})${NOT_EMOJI}`;
+const SENDER_PHOTO = `#main img${PHOTO}:not(header *):not(footer *)`;
 // A video that has not been played is often only a thumbnail painted as a background, as data: or blob:.
 const CHAT_MEDIA_BOX = `#main :is([style*="blob:"], [style*="data:image"]):not(:has([data-id])):not(header *):not(footer *)${NOT_EMOJI}`;
 const CHAT_MEDIA_CANVAS = `${MESSAGE} canvas${NOT_EMOJI}`;
@@ -167,6 +171,8 @@ function profileCss(): string {
     painted(PROFILE, `${ring},\n${timer}`, 'blur(14px)'),
     veil(PROFILE, sheetText, '6px'),
     painted(PROFILE, sheetPhoto, 'blur(14px)'),
+    painted(PROFILE, SENDER_PHOTO, 'blur(14px)'),
+    clear(PROFILE, `${SENDER_PHOTO}:hover`),
     // Pointing at a chat card shows its photo. The name stays covered until chat blur is hovered.
     clear(PROFILE, `${LIST_ROW}:is(:hover, :focus-within) ${AVATAR_WITH_CANVAS}`),
     clear(PROFILE, `${HEADER}:is(:hover, :focus-within) ${AVATAR_WITH_CANVAS}`),

@@ -65,6 +65,13 @@ test('profile blur covers photos and backgrounds, not emoji inside the text or m
   assert.equal(css.includes('[data-id]'), false);
 });
 
+test("a sender's photo in a group follows the profile blur, not the chat blur", () => {
+  const css = waPrivacyCss();
+  const start = css.indexOf('html[data-ambaser-blur-profile]');
+  assert.match(css.slice(0, start), /:not\(:is\(\[src\*="pps\.whatsapp\.net"\]/);
+  assert.match(css.slice(start), /#main img:is\(\[src\*="pps\.whatsapp\.net"\]/);
+});
+
 // Commas inside :is() and :not() belong to one selector. Only the commas between rules count.
 function topLevelParts(selector) {
   const parts = [];
