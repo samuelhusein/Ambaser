@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.refreshWaPrivacy = refreshWaPrivacy;
 exports.listenWaPrivacy = listenWaPrivacy;
 exports.chooseWaPrivacy = chooseWaPrivacy;
+exports.toggleWaPrivacy = toggleWaPrivacy;
 exports.watchWaPrivacy = watchWaPrivacy;
 // Applies the WhatsApp privacy blur to an open page, and removes it when the page leaves or the setting changes.
 // The page's own floating button talks on the channels below. Only web.whatsapp.com may use them.
@@ -90,6 +91,13 @@ function chooseWaPrivacy(which, on) {
     }
     refreshWaPrivacy();
     changed();
+}
+// The shortcut hides everything unless everything is already hidden, so one press is always safe
+// when someone is looking.
+function toggleWaPrivacy() {
+    const on = !(store_1.store.waBlurChat() && store_1.store.waBlurProfile());
+    chooseWaPrivacy('chat', on);
+    chooseWaPrivacy('profile', on);
 }
 function keepButton(right, bottom) {
     if (typeof right !== 'number' || typeof bottom !== 'number' || !Number.isFinite(right) || !Number.isFinite(bottom))

@@ -97,6 +97,14 @@ export function chooseWaPrivacy(which: unknown, on: unknown): void {
   changed();
 }
 
+// The shortcut hides everything unless everything is already hidden, so one press is always safe
+// when someone is looking.
+export function toggleWaPrivacy(): void {
+  const on = !(store.waBlurChat() && store.waBlurProfile());
+  chooseWaPrivacy('chat', on);
+  chooseWaPrivacy('profile', on);
+}
+
 function keepButton(right: unknown, bottom: unknown): void {
   if (typeof right !== 'number' || typeof bottom !== 'number' || !Number.isFinite(right) || !Number.isFinite(bottom)) return;
   if (right < 0 || bottom < 0 || right > 10000 || bottom > 10000) return;

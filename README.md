@@ -66,6 +66,9 @@ On macOS use `Cmd` instead of `Ctrl`.
 | `Ctrl+P` | Print |
 | `Ctrl+Shift+W` | Close window |
 | `Ctrl+F` | Find in page |
+| `Ctrl+K` | Command palette: tabs, commands and history |
+| `Ctrl+\` | Split view |
+| `Ctrl+Shift+B` | Blur WhatsApp chats and profiles, or show them again |
 | `Ctrl+R` | Reload |
 | `Ctrl+H` (`Cmd+Y` on macOS) | History |
 | `F12` or `Ctrl+Shift+I` | Developer tools for the page |

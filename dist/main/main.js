@@ -1686,6 +1686,7 @@ function buildMenu() {
                 { label: 'Find in Page', accelerator: 'CmdOrCtrl+F', click: toChrome('find:show') },
                 { label: 'Command Palette…', accelerator: 'CmdOrCtrl+K', click: toChrome('palette:show') },
                 { label: 'Split View', accelerator: 'CmdOrCtrl+\\', click: onWindow((w) => toggleSplit(w)) },
+                { label: 'Blur WhatsApp', accelerator: 'CmdOrCtrl+Shift+B', click: () => (0, wa_privacy_1.toggleWaPrivacy)() },
                 { label: 'Next Tab', accelerator: 'Ctrl+Tab', click: stepTab(1) },
                 { label: 'Previous Tab', accelerator: 'Ctrl+Shift+Tab', click: stepTab(-1) },
                 {

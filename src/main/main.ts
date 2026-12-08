@@ -24,7 +24,7 @@ import { askScreenAccess, closeAutoMiniPlayer, closeMiniPlayer, hasMiniPlayer, i
 import { addProfile, currentProfile, listProfiles, mustPickProfile, openProfile, relaunchArgs, removeProfile, updateProfile, useProfile, watchProfiles, whyKeep } from './profiles';
 import qrcode from 'qrcode-generator';
 import { downloadAction, downloadList, forgetDownloads, onDownloadsChange } from './downloads';
-import { chooseWaPrivacy, listenWaPrivacy, watchWaPrivacy } from './wa-privacy';
+import { chooseWaPrivacy, listenWaPrivacy, toggleWaPrivacy, watchWaPrivacy } from './wa-privacy';
 import { allHistory, clearHistory, loadHistory, recordVisit, removeVisit, retitle, setFavicon } from './history';
 import type { BrowserState, UpdateInfo, GroupState, MediaCommand, MediaInfo, MiniAuto, SiteInfo, TabDrop } from '../shared/types';
 import { MEDIA_COMMANDS, parseMedia } from '../shared/media';
@@ -1567,6 +1567,7 @@ function buildMenu(): void {
           { label: 'Find in Page', accelerator: 'CmdOrCtrl+F', click: toChrome('find:show') },
           { label: 'Command Palette…', accelerator: 'CmdOrCtrl+K', click: toChrome('palette:show') },
           { label: 'Split View', accelerator: 'CmdOrCtrl+\\', click: onWindow((w) => toggleSplit(w)) },
+          { label: 'Blur WhatsApp', accelerator: 'CmdOrCtrl+Shift+B', click: () => toggleWaPrivacy() },
           { label: 'Next Tab', accelerator: 'Ctrl+Tab', click: stepTab(1) },
           { label: 'Previous Tab', accelerator: 'Ctrl+Shift+Tab', click: stepTab(-1) },
           {
