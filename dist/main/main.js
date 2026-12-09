@@ -65,6 +65,7 @@ const downloads_1 = require("./downloads");
 const wa_privacy_1 = require("./wa-privacy");
 const history_1 = require("./history");
 const media_1 = require("../shared/media");
+const MENU_REVEAL_HEIGHT = 61; // macOS menu bar (30) plus the title bar strip that slides in with it, in full screen
 const CHROME_HEIGHT = 120; // tab strip 40 + toolbar 44 + pinned bar 36
 const WEB_PARTITION = 'persist:browser';
 const IS_MAC = process.platform === 'darwin';
@@ -156,21 +157,23 @@ function layout(w) {
     if (w.win.isDestroyed())
         return;
     const { win, chrome, activeTab, dropdownHeight } = w;
-    const { width, height } = win.getContentBounds();
+    const { width, height: full } = win.getContentBounds();
+    const top = w.pageFullscreen ? 0 : w.reveal;
+    const height = full - top;
     // The chrome view grows over the page while the address dropdown or history panel is open.
-    chrome.setBounds({ x: 0, y: 0, width, height: Math.min(height, Math.max(CHROME_HEIGHT, dropdownHeight)) });
+    chrome.setBounds({ x: 0, y: top, width, height: Math.min(height, Math.max(CHROME_HEIGHT, dropdownHeight)) });
     chrome.setVisible(!w.pageFullscreen);
     if (activeTab && w.pageFullscreen) {
         for (const tab of w.pair ?? [])
             if (tab !== activeTab)
                 tab.view.setVisible(false);
         activeTab.view.setVisible(true);
-        activeTab.view.setBounds({ x: 0, y: 0, width, height });
+        activeTab.view.setBounds({ x: 0, y: 0, width, height: full });
     }
     else if (activeTab) {
         // Hidden under the full-height history panel, so its glass shows the desktop blur and not the page.
         const shown = dropdownHeight < height;
-        const body = { y: CHROME_HEIGHT, height: Math.max(0, height - CHROME_HEIGHT) };
+        const body = { y: top + CHROME_HEIGHT, height: Math.max(0, height - CHROME_HEIGHT) };
         if (w.pair) {
             // The window's glass shows through the one pixel between the two pages.
             const half = Math.floor(width / 2);
@@ -1457,7 +1460,7 @@ function createWindow(incognito = false, saved = [], torn) {
     const chrome = new electron_1.WebContentsView({ webPreferences: chromePreferences });
     // A partition without "persist:" lives in memory only.
     const partition = torn?.from.partition ?? (incognito ? `incognito-${++incognitoCount}` : WEB_PARTITION);
-    const w = { win, chrome, tabs: [], groups: [], activeTab: null, dropdownHeight: 0, incognito, partition, away: false, held: false, pageFullscreen: false, finding: false, closed: [], pair: null };
+    const w = { win, chrome, tabs: [], groups: [], activeTab: null, dropdownHeight: 0, incognito, partition, away: false, held: false, pageFullscreen: false, finding: false, reveal: 0, closed: [], pair: null };
     (0, app_pages_1.registerPages)(partition);
     (0, permissions_1.guardPermissions)(partition);
     (0, web_features_1.watchDownloads)(partition, () => {
@@ -1504,6 +1507,52 @@ function createWindow(incognito = false, saved = [], torn) {
         const hideNativeButtons = () => win.setWindowButtonVisibility(false);
         hideNativeButtons();
         win.on('leave-full-screen', hideNativeButtons);
+        // Electron does not say when macOS slides the menu bar in over a full screen window, so follow the
+        // pointer: touching the top edge opens it, and it stays until the pointer is below it again.
+        let watch;
+        let slide;
+        // Eases the push-down toward its target so the page glides with the menu bar instead of jumping.
+        const setReveal = (px, instant = false) => {
+            clearInterval(slide);
+            if (instant || win.isDestroyed()) {
+                w.reveal = px;
+                if (!win.isDestroyed())
+                    layout(w);
+                return;
+            }
+            slide = setInterval(() => {
+                const next = Math.abs(px - w.reveal) < 1.5 ? px : w.reveal + (px - w.reveal) * 0.3;
+                w.reveal = next;
+                layout(w);
+                if (next === px)
+                    clearInterval(slide);
+            }, 16);
+        };
+        let target = 0;
+        const aim = (px) => {
+            if (px === target)
+                return;
+            target = px;
+            setReveal(px);
+        };
+        win.on('enter-full-screen', () => {
+            clearInterval(watch);
+            watch = setInterval(() => {
+                if (win.isDestroyed())
+                    return clearInterval(watch);
+                const point = electron_1.screen.getCursorScreenPoint();
+                const top = electron_1.screen.getDisplayNearestPoint(point).bounds.y;
+                if (point.y - top <= 1)
+                    aim(MENU_REVEAL_HEIGHT);
+                else if (point.y - top > MENU_REVEAL_HEIGHT)
+                    aim(0);
+            }, 80);
+        });
+        win.on('leave-full-screen', () => {
+            clearInterval(watch);
+            target = 0;
+            setReveal(0, true);
+        });
     }
     // Closing one of several windows forgets it; closing the last normal one keeps it for next time.
     win.on('close', () => {
