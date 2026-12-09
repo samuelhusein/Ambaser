@@ -38,7 +38,6 @@ const api = {
     removeProfile: (id) => electron_1.ipcRenderer.invoke('profiles:remove', id),
     setFavoriteBar: (url, on) => electron_1.ipcRenderer.send('pin:bar', url, on),
     unpin: (url) => electron_1.ipcRenderer.send('pin:remove', url),
-    tabOverflow: (ids) => electron_1.ipcRenderer.send('tabs:overflow', ids),
     newIncognito: () => electron_1.ipcRenderer.send('window:incognito'),
     focusPage: () => electron_1.ipcRenderer.send('page:focus'),
     toggleAdblock: () => electron_1.ipcRenderer.send('adblock:toggle'),

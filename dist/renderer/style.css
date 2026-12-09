@@ -226,6 +226,19 @@ body.mac .history-panel { background: linear-gradient(light-dark(rgba(246, 246, 
 /* Empty parts of the tab strip move the window. */
 .tab-strip { -webkit-app-region: drag; }
 .tab-strip button, .tab { -webkit-app-region: no-drag; }
+/* The gaps between tabs belong to the tabs, so the wheel can scroll them; space after the last tab still moves the window. */
+.tabs { -webkit-app-region: no-drag; }
+
+/* A side with more tabs past it fades out, and the fade slides in and out as the strip scrolls. */
+@property --fade-left { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-right { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.tabs {
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+  transition: --fade-left 0.2s ease, --fade-right 0.2s ease;
+}
+.tabs.more-left { --fade-left: 48px; }
+.tabs.more-right { --fade-right: 48px; }
+@media (prefers-reduced-motion: reduce) { .tabs { transition: none; } }
 
 .window-buttons { flex: none; display: flex; gap: var(--edge); padding: 0 12px 0 6px; -webkit-app-region: no-drag; }
 .window-buttons[hidden] { display: none; }
@@ -314,9 +327,6 @@ body.incognito .chrome, body.mac.incognito .chrome { background: linear-gradient
 .bar div { height: 100%; background: var(--accent); }
 .bar.unknown div { opacity: 0.5; }
 #downloads-btn.busy { color: var(--accent); }
-.overflow-btn { flex: none; align-self: center; height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--glass); cursor: pointer; font-variant-numeric: tabular-nums; }
-.overflow-btn:hover { background: var(--hover); }
-.overflow-btn[hidden] { display: none; }
 .clear-actions { display: flex; flex-wrap: wrap; gap: var(--gap); margin-top: 6px; }
 /* ---- Settings ---- */
 /* Four buttons left of the address bar and five on its right. */

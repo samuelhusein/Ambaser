@@ -19,7 +19,6 @@ const el = {
     sitePermissions: document.getElementById('site-permissions'),
     siteNote: document.getElementById('site-note'),
     siteReload: document.getElementById('site-reload'),
-    overflow: document.getElementById('tab-overflow'),
     favoritesList: document.getElementById('favorites-list'),
     favorites: document.getElementById('favorites'),
     favmenu: document.getElementById('favmenu'),
@@ -462,25 +461,54 @@ for (const b of document.querySelectorAll('[data-wallpaper]')) {
 }
 const paletteBox = document.getElementById('palette');
 let lastState = null;
-let hiddenIds = [];
-// Tabs that do not fit are left out of the strip and counted on the "+N" button. The active tab always stays.
-function splitTabs(state) {
-    const strip = el.tabs.parentElement;
-    const others = [document.getElementById('window-buttons'), el.newTab, el.incognitoBadge, profileBadge];
-    const used = others.reduce((sum, node) => sum + (node && !node.hidden ? node.offsetWidth + 6 : 0), 0);
-    const pinned = state.tabs.filter((t) => t.pinned).length; // they come first and are always shown
-    // A tab is at least 120px wide and a pinned one 36px, each plus the gap.
-    const loose = Math.max(1, Math.floor((strip.clientWidth - 16 - used - 52 - pinned * 42) / 126));
-    const max = pinned + loose;
-    if (state.tabs.length <= max)
-        return { shown: state.tabs, hidden: [] };
-    const shown = state.tabs.slice(0, max);
-    const active = state.tabs.find((t) => t.id === state.activeId);
-    if (active && !shown.includes(active))
-        shown[max - 1] = active;
-    return { shown, hidden: state.tabs.filter((t) => !shown.includes(t)) };
+// Tabs that do not fit scroll sideways. The wheel glides them there, and a fade marks each side that has more.
+const stillMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let tabsTarget = 0;
+let tabsFrame = 0;
+function glideTabs(to) {
+    tabsTarget = Math.max(0, Math.min(el.tabs.scrollWidth - el.tabs.clientWidth, to));
+    if (stillMotion.matches) {
+        el.tabs.scrollLeft = tabsTarget;
+        return;
+    }
+    if (tabsFrame)
+        return;
+    const step = () => {
+        const gap = tabsTarget - el.tabs.scrollLeft;
+        const before = el.tabs.scrollLeft;
+        el.tabs.scrollLeft += Math.sign(gap) * Math.max(1, Math.abs(gap) * 0.22);
+        // Arrived, or stopped by an end of the strip.
+        tabsFrame = Math.abs(gap) <= 1 || el.tabs.scrollLeft === before ? 0 : requestAnimationFrame(step);
+    };
+    tabsFrame = requestAnimationFrame(step);
 }
-el.overflow.addEventListener('click', () => api.tabOverflow(hiddenIds));
+function markTabEdges() {
+    const max = el.tabs.scrollWidth - el.tabs.clientWidth;
+    el.tabs.classList.toggle('more-left', el.tabs.scrollLeft > 1);
+    el.tabs.classList.toggle('more-right', el.tabs.scrollLeft < max - 1);
+}
+// Brings the active tab clear of the faded edges.
+function revealActiveTab() {
+    const tab = el.tabs.querySelector('.tab.active');
+    if (!tab)
+        return;
+    const strip = el.tabs.getBoundingClientRect();
+    const box = tab.getBoundingClientRect();
+    const room = 40;
+    if (box.left < strip.left + room)
+        glideTabs(el.tabs.scrollLeft + box.left - strip.left - room);
+    else if (box.right > strip.right - room)
+        glideTabs(el.tabs.scrollLeft + box.right - strip.right + room);
+}
+el.tabs.addEventListener('wheel', (event) => {
+    // A touchpad's sideways swipe already scrolls; only the up/down wheel is turned sideways.
+    if (Math.abs(event.deltaX) > Math.abs(event.deltaY) || el.tabs.scrollWidth <= el.tabs.clientWidth)
+        return;
+    event.preventDefault();
+    const delta = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 40 : event.deltaY;
+    glideTabs((tabsFrame ? tabsTarget : el.tabs.scrollLeft) + delta);
+}, { passive: false });
+el.tabs.addEventListener('scroll', markTabEdges, { passive: true });
 window.addEventListener('resize', () => lastState && render(lastState));
 let favorites = [];
 let barLimit = 8;
@@ -582,13 +610,9 @@ function render(state) {
     drawFavoritesSettings();
     barLimit = state.barLimit;
     drawFavmenu();
-    const { shown, hidden } = splitTabs(state);
-    hiddenIds = hidden.map((t) => t.id);
-    el.overflow.hidden = hidden.length === 0;
-    el.overflow.textContent = `+${hidden.length}`;
-    el.overflow.title = `${hidden.length} more tab${hidden.length === 1 ? '' : 's'}`;
     groups = state.groups;
-    if (activeId !== state.activeId)
+    const switched = activeId !== state.activeId;
+    if (switched)
         closeFind(); // the search belongs to the tab being left
     activeId = state.activeId;
     const nowSettings = state.isActiveSettings ? state.activeId : null;
@@ -599,7 +623,10 @@ function render(state) {
         else if (!el.settings.hidden)
             closePanel();
     }
-    el.tabs.replaceChildren(...tabStrip({ ...state, tabs: shown }));
+    el.tabs.replaceChildren(...tabStrip(state));
+    markTabEdges();
+    if (switched)
+        revealActiveTab();
     if (hoverId !== null && (hoverId === state.activeId || !state.tabs.some((t) => t.id === hoverId)))
         hidePreview();
     if (editing !== null && !groups.some((g) => g.id === editing))

@@ -38,7 +38,6 @@ const api: BrowserApi = {
   removeProfile: (id: string) => ipcRenderer.invoke('profiles:remove', id),
   setFavoriteBar: (url: string, on: boolean) => ipcRenderer.send('pin:bar', url, on),
   unpin: (url: string) => ipcRenderer.send('pin:remove', url),
-  tabOverflow: (ids: number[]) => ipcRenderer.send('tabs:overflow', ids),
   newIncognito: () => ipcRenderer.send('window:incognito'),
   focusPage: () => ipcRenderer.send('page:focus'),
   toggleAdblock: () => ipcRenderer.send('adblock:toggle'),

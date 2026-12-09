@@ -1057,12 +1057,6 @@ function registerIpc(): void {
     store.unpin(url);
     for (const win of windows) broadcast(win);
   });
-  onCommand('tabs:overflow', (w, ids) => {
-    if (!Array.isArray(ids)) return;
-    const hidden = w.tabs.filter((t) => ids.includes(t.id));
-    const shorten = (text: string): string => (text.length > 50 ? `${text.slice(0, 49)}…` : text);
-    Menu.buildFromTemplate(hidden.map((t) => ({ label: shorten(t.title || t.url), click: () => activate(w, t) }))).popup({ window: w.win });
-  });
   onCommand('page:focus', (w) => {
     const tab = w.activeTab;
     if (!tab) return;

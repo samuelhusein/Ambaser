@@ -164,7 +164,6 @@ export interface BrowserApi {
   removeProfile(id: string): Promise<string>;
   setFavoriteBar(url: string, on: boolean): void;
   unpin(url: string): void;
-  tabOverflow(ids: number[]): void;
   listDownloads(): Promise<DownloadInfo[]>;
   onDownloads(callback: (list: DownloadInfo[]) => void): void;
   onDownloadStarted(callback: () => void): void;
