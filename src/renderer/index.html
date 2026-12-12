@@ -78,7 +78,7 @@
         <button type="button" data-glass="blur">Blur</button>
       </div>
     </div>
-    <p class="note glass-note">Blur shows the desktop behind the mini player, blurred and bent at the edges. It looks at the screen to do so, which needs permission in the system settings (Screen Recording); nothing leaves this computer. The player is kept out of screenshots while it is on. Until it is allowed the player stays clear.</p>
+    <p class="note glass-note">Blur shows the desktop behind the mini player, blurred and bent at the edges. It looks at the screen to do so; nothing leaves this computer. The player is kept out of screenshots while it is on.<span class="mac-only"> On a Mac this needs permission in the system settings (Screen Recording); until it is allowed the player stays clear.</span></p>
     <div id="mini-auto" class="mini-style">Opens by itself
       <div class="segments" role="group" aria-label="When the mini player opens by itself">
         <button type="button" data-auto="never">Never</button>
@@ -273,7 +273,9 @@
         </section>
         <section class="section" data-section="about" hidden>
           <p id="app-version" class="note"></p>
-          <input id="update-pin" class="field" type="password" autocomplete="off" placeholder="Update PIN (only needed without git)">
+          <label class="setting">Update PIN
+            <input id="update-pin" class="field" type="password" autocomplete="off" placeholder="Only needed without git">
+          </label>
           <div class="clear-actions"><button type="button" id="update-btn" class="text-btn">Update and restart</button></div>
           <p class="note">Pulls the latest version from GitHub (git pull), installs new packages if needed, then restarts the app. Needs a git checkout and git installed.</p>
         </section>

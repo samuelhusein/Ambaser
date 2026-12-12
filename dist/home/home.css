@@ -44,9 +44,9 @@ body.has-wallpaper::before {
   z-index: -1;
   background: linear-gradient(
     180deg,
-    light-dark(rgba(255, 255, 255, 0.4), rgba(10, 10, 14, 0.55)) 0%,
-    light-dark(rgba(255, 255, 255, 0.12), rgba(10, 10, 14, 0.25)) 32%,
-    light-dark(rgba(242, 242, 246, 0.55), rgba(10, 10, 14, 0.62)) 100%
+    light-dark(rgba(255, 255, 255, 0.3), rgba(10, 10, 14, 0.55)) 0%,
+    light-dark(rgba(255, 255, 255, 0.05), rgba(10, 10, 14, 0.25)) 32%,
+    light-dark(rgba(242, 242, 246, 0.4), rgba(10, 10, 14, 0.62)) 100%
   );
   pointer-events: none;
 }
@@ -54,7 +54,7 @@ body.has-wallpaper::before {
 body.has-wallpaper .panel,
 body.has-wallpaper .tile > a,
 body.has-wallpaper #search {
-  background: light-dark(rgba(255, 255, 255, 0.55), rgba(30, 30, 34, 0.45));
+  background: light-dark(rgba(255, 255, 255, 0.45), rgba(30, 30, 34, 0.45));
   backdrop-filter: blur(24px) saturate(160%);
 }
 body.has-wallpaper header {

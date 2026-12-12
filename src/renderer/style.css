@@ -60,6 +60,8 @@ svg {
 }
 
 button, input { font: inherit; color: var(--fg); }
+/* Keyboard focus in the theme's accent, not the system's own colour. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .chrome { height: 120px; display: flex; flex-direction: column; background: var(--wash); }
 .favorites-row { display: flex; align-items: center; height: 36px; padding-bottom: 4px; padding-right: var(--edge); background: var(--joined); }
@@ -96,6 +98,9 @@ button, input { font: inherit; color: var(--fg); }
   cursor: default;
 }
 .tab.sleeping { opacity: 0.55; }
+/* 128px fits "New Tab" in bold next to the close button. */
+.tab { min-width: 128px; padding-right: 4px; }
+.tab .small-btn { width: 24px; height: 24px; border-radius: 6px; }
 .tab:hover { background: var(--hover); }
 .tab-muted { color: var(--fg-dim); }
 .tab-sound { color: var(--accent); }
@@ -292,6 +297,8 @@ body.mac .history-panel { background: linear-gradient(light-dark(rgba(246, 246, 
 .tab.active::after { left: calc(100% + 1px); background: radial-gradient(circle at 100% 0, transparent calc(var(--radius) - 0.5px), var(--joined) var(--radius)); }
 /* Room for the feet inside the scrolling strip (otherwise clipped); the negative margin keeps the layout as it was. */
 .tabs { padding: 0 var(--radius); margin: 0 calc(-1 * var(--radius)); }
+/* That room overlaps the + button; keep the whole button clickable. */
+#new-tab { position: relative; z-index: 1; }
 
 /* ---- Home, pin and incognito ---- */
 /* Four buttons left of the address bar and two on its right. */
@@ -328,6 +335,9 @@ body.incognito .chrome, body.mac.incognito .chrome { background: linear-gradient
 .bar.unknown div { opacity: 0.5; }
 #downloads-btn.busy { color: var(--accent); }
 .clear-actions { display: flex; flex-wrap: wrap; gap: var(--gap); margin-top: 6px; }
+.setting .clear-actions { margin-top: 0; }
+/* Help text stays a readable line length. */
+.settings-layout .section > .note { max-width: 72ch; }
 /* ---- Settings ---- */
 /* Four buttons left of the address bar and five on its right. */
 .dropdown { right: calc(var(--edge) + 5 * var(--control) + 6 * var(--gap)); }
@@ -430,7 +440,6 @@ select.field option:hover, select.field option:focus-visible { background: var(-
 .palette .row-hint { flex: none; color: var(--fg-dim); font-size: 11px; }
 .palette .note { padding: 8px var(--edge); }
 .mini-style .text-btn { height: 26px; min-height: 26px; }
-.glass-note { padding: 0 var(--edge) 6px; font-size: 11px; }
 .tab.split { box-shadow: inset 0 -2px 0 var(--accent); }
 .menu-panel[hidden] { display: none; }
 .menu-panel .row { flex: none; width: 100%; gap: 10px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; }
@@ -477,9 +486,13 @@ body.profile-cyan .tab-strip { box-shadow: inset 0 3px 0 var(--profile-line); --
 .media-panel[hidden], .media-panel [hidden] { display: none; }
 #media-btn.playing { color: var(--accent); }
 .media-heading { margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; }
-.media-panel > .note { padding: 16px; }
+/* A note sits under the row it explains; the line comes after both. */
+.media-panel > .note { padding: 0 14px 10px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.mini-style:has(+ .note) { border-bottom: 0; }
+#media-empty { padding: 16px 14px; border-bottom: 0; font-size: 13px; }
+body:not(.mac) .mac-only { display: none; }
 .mini-style { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 12px; }
-.mini-style .segments button { width: 64px; }
+.mini-style .segments button { width: 72px; }
 .media-item { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
 .media-item + .media-item { border-top: 1px solid var(--line); }
 .media-top { display: flex; align-items: center; gap: 12px; }
