@@ -25,6 +25,7 @@ import { addProfile, currentProfile, listProfiles, mustPickProfile, openProfile,
 import qrcode from 'qrcode-generator';
 import { downloadAction, downloadList, forgetDownloads, onDownloadsChange } from './downloads';
 import { chooseWaPrivacy, listenWaPrivacy, toggleWaPrivacy, watchWaPrivacy } from './wa-privacy';
+import { guardUploads } from './uploads';
 import { allHistory, clearHistory, loadHistory, recordVisit, removeVisit, retitle, setFavicon } from './history';
 import type { BrowserState, UpdateInfo, GroupState, MediaCommand, MediaInfo, MiniAuto, SiteInfo, TabDrop } from '../shared/types';
 import { MEDIA_COMMANDS, parseMedia } from '../shared/media';
@@ -1704,6 +1705,9 @@ function removeVpn(): void {
     fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 5 }).catch((err: Error) => console.error(`vpn cleanup: ${err.message}`)),
   );
 }
+
+// Every page, popup and dragged-out window; the check itself starts here so it is ready by the first page.
+app.on('web-contents-created', (_event, wc) => guardUploads(wc));
 
 app.whenReady().then(async () => {
   app.dock?.setIcon(ICON);

@@ -63,6 +63,7 @@ const profiles_1 = require("./profiles");
 const qrcode_generator_1 = __importDefault(require("qrcode-generator"));
 const downloads_1 = require("./downloads");
 const wa_privacy_1 = require("./wa-privacy");
+const uploads_1 = require("./uploads");
 const history_1 = require("./history");
 const media_1 = require("../shared/media");
 const MENU_REVEAL_HEIGHT = 61; // macOS menu bar (30) plus the title bar strip that slides in with it, in full screen
@@ -1830,6 +1831,8 @@ function removeVpn() {
     const [command, args] = IS_WINDOWS ? ['taskkill', ['/F', '/IM', 'wireproxy-1.1.3.exe']] : ['pkill', ['-f', path.join(folder, 'wireproxy')]];
     (0, child_process_1.execFile)(command, args, { windowsHide: true }, () => fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 5 }).catch((err) => console.error(`vpn cleanup: ${err.message}`)));
 }
+// Every page, popup and dragged-out window; the check itself starts here so it is ready by the first page.
+electron_1.app.on('web-contents-created', (_event, wc) => (0, uploads_1.guardUploads)(wc));
 electron_1.app.whenReady().then(async () => {
     electron_1.app.dock?.setIcon(ICON);
     if ((0, profiles_1.mustPickProfile)())
