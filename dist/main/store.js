@@ -46,7 +46,7 @@ const network_1 = require("../shared/network");
 exports.MINI_AUTO = ['never', 'minimize', 'away'];
 exports.BAR_LIMIT = 8;
 const barCount = () => data.pinned.filter((s) => s.bar).length;
-let data = { pinned: [], lastSession: [], lastGroups: [], network: network_1.DEFAULT_NETWORK, appearance: (0, appearance_1.parseAppearance)(null), adblock: true, home: home_1.DEFAULT_HOME, lyrics: false, waBlurChat: false, waBlurProfile: false, waButton: null, miniIsland: false, miniGlass: true, miniLocked: false, miniAuto: 'away', miniPlace: null, miniSize: 0, permissions: {}, certificates: {}, av1Efficient: null };
+let data = { pinned: [], lastSession: [], lastGroups: [], network: network_1.DEFAULT_NETWORK, appearance: (0, appearance_1.parseAppearance)(null), adblock: true, home: home_1.DEFAULT_HOME, lyrics: false, waBlurChat: false, waBlurProfile: false, waShowNames: false, waButton: null, miniIsland: false, miniGlass: true, miniLocked: false, miniAuto: 'away', miniPlace: null, miniSize: 0, permissions: {}, certificates: {}, av1Efficient: null };
 const place = (value) => (Number.isFinite(value?.x) && Number.isFinite(value?.y) ? { x: value.x, y: value.y } : null);
 const buttonPlace = (value) => (Number.isFinite(value?.right) && Number.isFinite(value?.bottom) ? { right: value.right, bottom: value.bottom } : null);
 const file = () => path.join(electron_1.app.getPath('userData'), 'browser-data.json');
@@ -57,7 +57,7 @@ function loadStore() {
     try {
         const parsed = JSON.parse(fs.readFileSync(file(), 'utf8'));
         const network = (0, network_1.parseNetwork)(parsed?.network);
-        data = { pinned: sites(parsed?.pinned), lastSession: sites(parsed?.lastSession), lastGroups: Array.isArray(parsed?.lastGroups) ? parsed.lastGroups : [], network: typeof network === 'string' ? network_1.DEFAULT_NETWORK : network, permissions: answers(parsed?.permissions), certificates: strings(parsed?.certificates), appearance: (0, appearance_1.parseAppearance)(parsed?.appearance), adblock: parsed?.adblock !== false, home: (0, home_1.parseHome)(parsed?.home), lyrics: parsed?.lyrics === true, waBlurChat: parsed?.waBlurChat === true, waBlurProfile: parsed?.waBlurProfile === true, waButton: buttonPlace(parsed?.waButton), miniIsland: parsed?.miniIsland === true, miniGlass: parsed?.miniGlass !== false, miniLocked: parsed?.miniLocked === true, miniAuto: exports.MINI_AUTO.includes(parsed?.miniAuto) ? parsed.miniAuto : 'away', miniPlace: place(parsed?.miniPlace), miniSize: [1, 2].includes(parsed?.miniSize) ? parsed.miniSize : 0, av1Efficient: typeof parsed?.av1Efficient === 'boolean' ? parsed.av1Efficient : null };
+        data = { pinned: sites(parsed?.pinned), lastSession: sites(parsed?.lastSession), lastGroups: Array.isArray(parsed?.lastGroups) ? parsed.lastGroups : [], network: typeof network === 'string' ? network_1.DEFAULT_NETWORK : network, permissions: answers(parsed?.permissions), certificates: strings(parsed?.certificates), appearance: (0, appearance_1.parseAppearance)(parsed?.appearance), adblock: parsed?.adblock !== false, home: (0, home_1.parseHome)(parsed?.home), lyrics: parsed?.lyrics === true, waBlurChat: parsed?.waBlurChat === true, waBlurProfile: parsed?.waBlurProfile === true, waShowNames: parsed?.waShowNames === true, waButton: buttonPlace(parsed?.waButton), miniIsland: parsed?.miniIsland === true, miniGlass: parsed?.miniGlass !== false, miniLocked: parsed?.miniLocked === true, miniAuto: exports.MINI_AUTO.includes(parsed?.miniAuto) ? parsed.miniAuto : 'away', miniPlace: place(parsed?.miniPlace), miniSize: [1, 2].includes(parsed?.miniSize) ? parsed.miniSize : 0, av1Efficient: typeof parsed?.av1Efficient === 'boolean' ? parsed.av1Efficient : null };
         // Favorites saved before the bar had a limit: the first ones are shown.
         let shown = data.pinned.filter((s) => s.bar === true).length;
         for (const site of data.pinned)
@@ -134,6 +134,11 @@ exports.store = {
     waBlurProfile: () => data.waBlurProfile,
     setWaBlurProfile(on) {
         data.waBlurProfile = on;
+        save();
+    },
+    waShowNames: () => data.waShowNames,
+    setWaShowNames(on) {
+        data.waShowNames = on;
         save();
     },
     waButton: () => data.waButton,

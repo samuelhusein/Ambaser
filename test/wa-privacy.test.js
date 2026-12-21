@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isWhatsApp, placeWaButton, waButtonCss, waPrivacyCss } = require('../dist/shared/wa-privacy');
+const { isWhatsApp, placeWaButton, waButtonCss, waPrivacyCss, WA_NAME_ATTR, WA_NAMES_ATTR } = require('../dist/shared/wa-privacy');
 
 test('only web.whatsapp.com is WhatsApp', () => {
   assert.equal(isWhatsApp('https://web.whatsapp.com/'), true);
@@ -103,4 +103,24 @@ test('the sign-in QR code is not a target: no rule blurs every image', () => {
       if (asTarget.includes('canvas')) assert.match(one, /#pane-side|header|\[data-id\]/);
     }
   }
+});
+
+test('a mention written right against a word blurs with the rest of the message', () => {
+  const css = waPrivacyCss().split('html[data-ambaser-blur-profile]')[0];
+  // The message is blurred from its text box, so bare text next to a mention has nothing to slip out of.
+  assert.match(css, /#main \[data-id\][^{]*:is\([^{]*\[data-pre-plain-text\], \.copyable-text\):not\(:is\(/);
+  assert.match(css, /\[data-ambaser-open\] :is\([^{]*\[data-pre-plain-text\], \.copyable-text\)/);
+});
+
+test('"Show names" uncovers only the marked names, and only while chats are blurred', () => {
+  const css = waPrivacyCss();
+  const rules = css.split('}').filter((block) => block.includes(`[${WA_NAME_ATTR}]`));
+  assert.ok(rules.length > 0);
+  for (const block of rules) {
+    const selector = block.split('{')[0];
+    for (const one of topLevelParts(selector)) assert.ok(one.startsWith(`html[data-ambaser-blur-chat][${WA_NAMES_ATTR}] `), one);
+    assert.doesNotMatch(block.split('{')[1], /blur\(/); // it only takes the blur away
+  }
+  // Ids that match nothing outrank the #pane-side and #main blur rules.
+  assert.match(css, /:not\(#ambaser-x\):not\(#ambaser-y\)/);
 });

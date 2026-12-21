@@ -15,7 +15,7 @@ const queued = new WeakMap();
 const epoch = new WeakMap();
 function panelState() {
     const spot = store_1.store.waButton();
-    return { chat: store_1.store.waBlurChat(), profile: store_1.store.waBlurProfile(), right: spot?.right ?? null, bottom: spot?.bottom ?? null };
+    return { chat: store_1.store.waBlurChat(), profile: store_1.store.waBlurProfile(), names: store_1.store.waShowNames(), right: spot?.right ?? null, bottom: spot?.bottom ?? null };
 }
 // The blur follows two attributes on <html>. Writing them here means a toggle applies even when the
 // page's own button has not caught the message yet, and nothing in the stylesheet has to be replaced.
@@ -24,9 +24,11 @@ function showBlur(wc) {
         return;
     const chat = store_1.store.waBlurChat();
     const profile = store_1.store.waBlurProfile();
+    const names = store_1.store.waShowNames();
     void wc.executeJavaScript(`(() => { const root = document.documentElement; if (!root) return;` +
         `root.toggleAttribute('data-ambaser-blur-chat', ${chat});` +
-        `root.toggleAttribute('data-ambaser-blur-profile', ${profile}); })()`).catch(() => { });
+        `root.toggleAttribute('data-ambaser-blur-profile', ${profile});` +
+        `root.toggleAttribute('${wa_privacy_1.WA_NAMES_ATTR}', ${names}); })()`).catch(() => { });
 }
 function publish(wc) {
     const state = panelState();
@@ -77,12 +79,17 @@ function listenWaPrivacy(onChange) {
     changed = onChange;
 }
 function chooseWaPrivacy(which, on) {
-    if ((which !== 'chat' && which !== 'profile') || typeof on !== 'boolean')
+    if ((which !== 'chat' && which !== 'profile' && which !== 'names') || typeof on !== 'boolean')
         return;
     if (which === 'chat') {
         if (on === store_1.store.waBlurChat())
             return;
         store_1.store.setWaBlurChat(on);
+    }
+    else if (which === 'names') {
+        if (on === store_1.store.waShowNames())
+            return;
+        store_1.store.setWaShowNames(on);
     }
     else {
         if (on === store_1.store.waBlurProfile())

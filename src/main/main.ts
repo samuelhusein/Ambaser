@@ -220,6 +220,7 @@ function snapshot({ tabs, groups, activeTab, pair }: Win): BrowserState {
     lyrics: store.lyrics(),
     waBlurChat: store.waBlurChat(),
     waBlurProfile: store.waBlurProfile(),
+    waShowNames: store.waShowNames(),
     miniIsland: store.miniIsland(),
     miniGlass: store.miniGlass(),
     miniAuto: store.miniAuto(),

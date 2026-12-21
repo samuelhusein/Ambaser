@@ -44,6 +44,11 @@ const MESSAGE = '#main [data-id]:not(:has([data-id])):not(footer [data-id])';
 const HEADER = ':is(header[data-testid="conversation-header"], #main header, #side header, div:has(> #pane-side) > header)';
 // Name and preview. The innermost one is the text itself, so a box around it is not blurred too.
 const TEXT_BITS = 'span[dir], span[title], span.selectable-text, [data-testid="cell-frame-title"], [data-testid="cell-frame-secondary"]';
+// The box around one message's text. A mention written right against a word leaves bare text beside the
+// mention with no span of its own, so the words are blurred from this box, not from the spans inside it.
+const MESSAGE_BOX = '[data-pre-plain-text], .copyable-text';
+// The page preload marks the chat names (chat card, chat header, a group sender) with this attribute.
+export const WA_NAME_ATTR = 'data-ambaser-name';
 
 // A picture, a letter avatar, a default silhouette, or a photo painted as a background.
 // Emoji are images too, but they live inside the message text (or carry an emoji marker), so they are
@@ -134,18 +139,28 @@ function unveil(attr: string, selector: string): string {
 
 const CHAT = 'data-ambaser-blur-chat';
 const PROFILE = 'data-ambaser-blur-profile';
+export const WA_NAMES_ATTR = 'data-ambaser-show-names';
+// Both on <html>: names show only while the chat blur is on and the user kept names visible.
+const NAMES = `${CHAT}][${WA_NAMES_ATTR}`;
+// The blur rules carry an id (#pane-side, #main); two ids that match nothing put this one above all of them.
+const OUTRANK = ':not(#ambaser-x):not(#ambaser-y)';
+
+// A name stays readable, and so does an emoji inside it. Its photo is the profile blur's business.
+function namesCss(): string {
+  return unveil(NAMES, `:is([${WA_NAME_ATTR}], [${WA_NAME_ATTR}] :is(${TEXT_BITS}))${OUTRANK}`);
+}
 
 function chatCss(): string {
   const listText = innerText(LIST_ROW);
   // In a message the outermost one is taken: a mention is a text element inside the text, and picking
   // the innermost would blur the mentioned name and leave the sentence around it readable.
-  const messageText = `${MESSAGE} :is(${TEXT_BITS}):not(:is(${TEXT_BITS}) *)`;
+  const messageText = `${MESSAGE} :is(${TEXT_BITS}, ${MESSAGE_BOX}):not(:is(${TEXT_BITS}, ${MESSAGE_BOX}) *)`;
   const titleText = innerText(HEADER);
   return [
     veil(CHAT, listText, '6px'),
     unveil(CHAT, innerText(`${LIST_ROW}:is(:hover, :focus-within)`)),
     veil(CHAT, messageText, '8px'),
-    unveil(CHAT, `${OPEN_BUBBLE}[data-ambaser-open] :is(${TEXT_BITS})`),
+    unveil(CHAT, `${OPEN_BUBBLE}[data-ambaser-open] :is(${TEXT_BITS}, ${MESSAGE_BOX})`),
     painted(CHAT, `${CHAT_MEDIA},\n${CHAT_MEDIA_BOX},\n${CHAT_MEDIA_CANVAS}`, 'blur(14px)'),
     // Everything in the marked bubble. A sticker has no bubble, so it opens when pointed at itself.
     clear(CHAT, `${OPEN_BUBBLE} ${MEDIA}${IN_CHAT}${NOT_EMOJI}`),
@@ -187,7 +202,7 @@ function profileCss(): string {
 // so switching one on or off does not reload WhatsApp or replace the stylesheet.
 // The floating button is never blurred: it is the control that turns the blur off.
 export function waPrivacyCss(): string {
-  return `#${WA_BUTTON_ID} { filter: none !important; }\n${chatCss()}${profileCss()}`;
+  return `#${WA_BUTTON_ID} { filter: none !important; }\n${chatCss()}${namesCss()}${profileCss()}`;
 }
 
 // Layout for the lock button. Injected by the browser, so WhatsApp's own rules cannot cover or shrink it.

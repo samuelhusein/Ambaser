@@ -1,7 +1,7 @@
 // Applies the WhatsApp privacy blur to an open page, and removes it when the page leaves or the setting changes.
 // The page's own floating button talks on the channels below. Only web.whatsapp.com may use them.
 import { app, ipcMain, IpcMainEvent, WebContents, webContents } from 'electron';
-import { isWhatsApp, waButtonCss, waPrivacyCss } from '../shared/wa-privacy';
+import { isWhatsApp, WA_NAMES_ATTR, waButtonCss, waPrivacyCss } from '../shared/wa-privacy';
 import { store } from './store';
 
 const inserted = new WeakMap<WebContents, string>();
@@ -11,13 +11,14 @@ const epoch = new WeakMap<WebContents, number>();
 export interface WaPanelState {
   chat: boolean;
   profile: boolean;
+  names: boolean; // chat and sender names stay readable under the chat blur
   right: number | null; // null until the user drags the button
   bottom: number | null;
 }
 
 function panelState(): WaPanelState {
   const spot = store.waButton();
-  return { chat: store.waBlurChat(), profile: store.waBlurProfile(), right: spot?.right ?? null, bottom: spot?.bottom ?? null };
+  return { chat: store.waBlurChat(), profile: store.waBlurProfile(), names: store.waShowNames(), right: spot?.right ?? null, bottom: spot?.bottom ?? null };
 }
 
 // The blur follows two attributes on <html>. Writing them here means a toggle applies even when the
@@ -26,10 +27,12 @@ function showBlur(wc: WebContents): void {
   if (wc.isDestroyed() || !isWhatsApp(wc.getURL())) return;
   const chat = store.waBlurChat();
   const profile = store.waBlurProfile();
+  const names = store.waShowNames();
   void wc.executeJavaScript(
     `(() => { const root = document.documentElement; if (!root) return;` +
     `root.toggleAttribute('data-ambaser-blur-chat', ${chat});` +
-    `root.toggleAttribute('data-ambaser-blur-profile', ${profile}); })()`,
+    `root.toggleAttribute('data-ambaser-blur-profile', ${profile});` +
+    `root.toggleAttribute('${WA_NAMES_ATTR}', ${names}); })()`,
   ).catch(() => {});
 }
 
@@ -85,10 +88,13 @@ export function listenWaPrivacy(onChange: () => void): void {
 }
 
 export function chooseWaPrivacy(which: unknown, on: unknown): void {
-  if ((which !== 'chat' && which !== 'profile') || typeof on !== 'boolean') return;
+  if ((which !== 'chat' && which !== 'profile' && which !== 'names') || typeof on !== 'boolean') return;
   if (which === 'chat') {
     if (on === store.waBlurChat()) return;
     store.setWaBlurChat(on);
+  } else if (which === 'names') {
+    if (on === store.waShowNames()) return;
+    store.setWaShowNames(on);
   } else {
     if (on === store.waBlurProfile()) return;
     store.setWaBlurProfile(on);

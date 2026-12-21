@@ -224,6 +224,7 @@ function snapshot({ tabs, groups, activeTab, pair }) {
         lyrics: store_1.store.lyrics(),
         waBlurChat: store_1.store.waBlurChat(),
         waBlurProfile: store_1.store.waBlurProfile(),
+        waShowNames: store_1.store.waShowNames(),
         miniIsland: store_1.store.miniIsland(),
         miniGlass: store_1.store.miniGlass(),
         miniAuto: store_1.store.miniAuto(),

@@ -38,6 +38,7 @@ interface StoreData {
   lyrics: boolean; // songs may be looked up on lrclib.net; off until the user turns it on
   waBlurChat: boolean; // WhatsApp Web: blur chat cards, messages and the open chat's name
   waBlurProfile: boolean; // WhatsApp Web: blur profile photos and the profile sheet
+  waShowNames: boolean; // WhatsApp Web: while chats are blurred, chat and sender names stay readable
   waButton: { right: number; bottom: number } | null; // where the floating privacy button was left; null is the default corner
   permissions: Record<string, boolean>; // "origin kind" -> allowed
   certificates: Record<string, string>; // host -> fingerprint of the bad certificate the user accepted
@@ -52,7 +53,7 @@ interface StoreData {
 
 const barCount = (): number => data.pinned.filter((s) => s.bar).length;
 
-let data: StoreData = { pinned: [], lastSession: [], lastGroups: [], network: DEFAULT_NETWORK, appearance: parseAppearance(null), adblock: true, home: DEFAULT_HOME, lyrics: false, waBlurChat: false, waBlurProfile: false, waButton: null, miniIsland: false, miniGlass: true, miniLocked: false, miniAuto: 'away', miniPlace: null, miniSize: 0, permissions: {}, certificates: {}, av1Efficient: null };
+let data: StoreData = { pinned: [], lastSession: [], lastGroups: [], network: DEFAULT_NETWORK, appearance: parseAppearance(null), adblock: true, home: DEFAULT_HOME, lyrics: false, waBlurChat: false, waBlurProfile: false, waShowNames: false, waButton: null, miniIsland: false, miniGlass: true, miniLocked: false, miniAuto: 'away', miniPlace: null, miniSize: 0, permissions: {}, certificates: {}, av1Efficient: null };
 const place = (value: any): { x: number; y: number } | null => (Number.isFinite(value?.x) && Number.isFinite(value?.y) ? { x: value.x, y: value.y } : null);
 const buttonPlace = (value: any): { right: number; bottom: number } | null => (Number.isFinite(value?.right) && Number.isFinite(value?.bottom) ? { right: value.right, bottom: value.bottom } : null);
 
@@ -71,7 +72,7 @@ export function loadStore(): void {
   try {
     const parsed = JSON.parse(fs.readFileSync(file(), 'utf8'));
     const network = parseNetwork(parsed?.network);
-    data = { pinned: sites(parsed?.pinned), lastSession: sites(parsed?.lastSession), lastGroups: Array.isArray(parsed?.lastGroups) ? parsed.lastGroups : [], network: typeof network === 'string' ? DEFAULT_NETWORK : network, permissions: answers(parsed?.permissions), certificates: strings(parsed?.certificates), appearance: parseAppearance(parsed?.appearance), adblock: parsed?.adblock !== false, home: parseHome(parsed?.home), lyrics: parsed?.lyrics === true, waBlurChat: parsed?.waBlurChat === true, waBlurProfile: parsed?.waBlurProfile === true, waButton: buttonPlace(parsed?.waButton), miniIsland: parsed?.miniIsland === true, miniGlass: parsed?.miniGlass !== false, miniLocked: parsed?.miniLocked === true, miniAuto: MINI_AUTO.includes(parsed?.miniAuto) ? parsed.miniAuto : 'away', miniPlace: place(parsed?.miniPlace), miniSize: [1, 2].includes(parsed?.miniSize) ? parsed.miniSize : 0, av1Efficient: typeof parsed?.av1Efficient === 'boolean' ? parsed.av1Efficient : null };
+    data = { pinned: sites(parsed?.pinned), lastSession: sites(parsed?.lastSession), lastGroups: Array.isArray(parsed?.lastGroups) ? parsed.lastGroups : [], network: typeof network === 'string' ? DEFAULT_NETWORK : network, permissions: answers(parsed?.permissions), certificates: strings(parsed?.certificates), appearance: parseAppearance(parsed?.appearance), adblock: parsed?.adblock !== false, home: parseHome(parsed?.home), lyrics: parsed?.lyrics === true, waBlurChat: parsed?.waBlurChat === true, waBlurProfile: parsed?.waBlurProfile === true, waShowNames: parsed?.waShowNames === true, waButton: buttonPlace(parsed?.waButton), miniIsland: parsed?.miniIsland === true, miniGlass: parsed?.miniGlass !== false, miniLocked: parsed?.miniLocked === true, miniAuto: MINI_AUTO.includes(parsed?.miniAuto) ? parsed.miniAuto : 'away', miniPlace: place(parsed?.miniPlace), miniSize: [1, 2].includes(parsed?.miniSize) ? parsed.miniSize : 0, av1Efficient: typeof parsed?.av1Efficient === 'boolean' ? parsed.av1Efficient : null };
     // Favorites saved before the bar had a limit: the first ones are shown.
     let shown = data.pinned.filter((s) => s.bar === true).length;
     for (const site of data.pinned) if (typeof site.bar !== 'boolean') site.bar = shown < BAR_LIMIT && ++shown > 0;
@@ -144,6 +145,11 @@ export const store = {
   waBlurProfile: (): boolean => data.waBlurProfile,
   setWaBlurProfile(on: boolean): void {
     data.waBlurProfile = on;
+    save();
+  },
+  waShowNames: (): boolean => data.waShowNames,
+  setWaShowNames(on: boolean): void {
+    data.waShowNames = on;
     save();
   },
   waButton: (): { right: number; bottom: number } | null => data.waButton,

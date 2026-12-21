@@ -468,6 +468,8 @@ const waChatButtons = document.querySelectorAll<HTMLButtonElement>('[data-wa-cha
 for (const b of waChatButtons) b.addEventListener('click', () => api.setWaPrivacy('chat', b.dataset.waChat === 'on'));
 const waProfileButtons = document.querySelectorAll<HTMLButtonElement>('[data-wa-profile]');
 for (const b of waProfileButtons) b.addEventListener('click', () => api.setWaPrivacy('profile', b.dataset.waProfile === 'on'));
+const waNamesButtons = document.querySelectorAll<HTMLButtonElement>('[data-wa-names]');
+for (const b of waNamesButtons) b.addEventListener('click', () => api.setWaPrivacy('names', b.dataset.waNames === 'on'));
 const miniButtons = document.querySelectorAll<HTMLButtonElement>('[data-mini]');
 for (const b of miniButtons) b.addEventListener('click', () => api.setMiniIsland(b.dataset.mini === 'island'));
 const glassButtons = document.querySelectorAll<HTMLButtonElement>('[data-glass]');
@@ -614,6 +616,7 @@ function render(state: BrowserState): void {
   for (const b of lyricsButtons) b.setAttribute('aria-pressed', String((b.dataset.lyrics === 'on') === state.lyrics));
   for (const b of waChatButtons) b.setAttribute('aria-pressed', String((b.dataset.waChat === 'on') === state.waBlurChat));
   for (const b of waProfileButtons) b.setAttribute('aria-pressed', String((b.dataset.waProfile === 'on') === state.waBlurProfile));
+  for (const b of waNamesButtons) b.setAttribute('aria-pressed', String((b.dataset.waNames === 'on') === state.waShowNames));
   for (const b of miniButtons) b.setAttribute('aria-pressed', String((b.dataset.mini === 'island') === state.miniIsland));
   for (const b of glassButtons) b.setAttribute('aria-pressed', String((b.dataset.glass === 'blur') === state.miniGlass));
   for (const b of autoButtons) b.setAttribute('aria-pressed', String(b.dataset.auto === state.miniAuto));
@@ -1753,6 +1756,7 @@ function paletteCommands(): PaletteItem[] {
     command('Downloads', 'download', () => openDownloads(), '', ['files']),
     command(state?.adblock ? 'Turn off the ad blocker' : 'Turn on the ad blocker', 'shield', () => api.toggleAdblock(), '', ['ads', 'block']),
     command(state?.waBlurChat ? 'Show WhatsApp chats' : 'Blur WhatsApp chats', 'lock', () => api.setWaPrivacy('chat', !state?.waBlurChat), '', ['privacy', 'whatsapp', 'blur']),
+    command(state?.waShowNames ? 'Blur WhatsApp names too' : 'Show WhatsApp names', 'user', () => api.setWaPrivacy('names', !state?.waShowNames), '', ['privacy', 'whatsapp', 'blur', 'sender', 'name']),
     command(state?.waBlurProfile ? 'Show WhatsApp profiles' : 'Blur WhatsApp profiles', 'user', () => api.setWaPrivacy('profile', !state?.waBlurProfile), '', ['privacy', 'whatsapp', 'blur', 'photo']),
     command(state?.isActivePinned ? 'Unpin this page' : 'Pin this page', 'star', () => api.togglePin(), `${mod}D`, ['favorite', 'bookmark']),
     command('Reload page', 'reload', () => api.reload(), `${mod}R`, ['refresh']),

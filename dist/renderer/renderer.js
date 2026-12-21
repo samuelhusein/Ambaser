@@ -439,6 +439,9 @@ for (const b of waChatButtons)
 const waProfileButtons = document.querySelectorAll('[data-wa-profile]');
 for (const b of waProfileButtons)
     b.addEventListener('click', () => api.setWaPrivacy('profile', b.dataset.waProfile === 'on'));
+const waNamesButtons = document.querySelectorAll('[data-wa-names]');
+for (const b of waNamesButtons)
+    b.addEventListener('click', () => api.setWaPrivacy('names', b.dataset.waNames === 'on'));
 const miniButtons = document.querySelectorAll('[data-mini]');
 for (const b of miniButtons)
     b.addEventListener('click', () => api.setMiniIsland(b.dataset.mini === 'island'));
@@ -591,6 +594,8 @@ function render(state) {
         b.setAttribute('aria-pressed', String((b.dataset.waChat === 'on') === state.waBlurChat));
     for (const b of waProfileButtons)
         b.setAttribute('aria-pressed', String((b.dataset.waProfile === 'on') === state.waBlurProfile));
+    for (const b of waNamesButtons)
+        b.setAttribute('aria-pressed', String((b.dataset.waNames === 'on') === state.waShowNames));
     for (const b of miniButtons)
         b.setAttribute('aria-pressed', String((b.dataset.mini === 'island') === state.miniIsland));
     for (const b of glassButtons)
@@ -1720,6 +1725,7 @@ function paletteCommands() {
         command('Downloads', 'download', () => openDownloads(), '', ['files']),
         command(state?.adblock ? 'Turn off the ad blocker' : 'Turn on the ad blocker', 'shield', () => api.toggleAdblock(), '', ['ads', 'block']),
         command(state?.waBlurChat ? 'Show WhatsApp chats' : 'Blur WhatsApp chats', 'lock', () => api.setWaPrivacy('chat', !state?.waBlurChat), '', ['privacy', 'whatsapp', 'blur']),
+        command(state?.waShowNames ? 'Blur WhatsApp names too' : 'Show WhatsApp names', 'user', () => api.setWaPrivacy('names', !state?.waShowNames), '', ['privacy', 'whatsapp', 'blur', 'sender', 'name']),
         command(state?.waBlurProfile ? 'Show WhatsApp profiles' : 'Blur WhatsApp profiles', 'user', () => api.setWaPrivacy('profile', !state?.waBlurProfile), '', ['privacy', 'whatsapp', 'blur', 'photo']),
         command(state?.isActivePinned ? 'Unpin this page' : 'Pin this page', 'star', () => api.togglePin(), `${mod}D`, ['favorite', 'bookmark']),
         command('Reload page', 'reload', () => api.reload(), `${mod}R`, ['refresh']),

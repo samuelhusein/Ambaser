@@ -34,6 +34,7 @@ export interface BrowserState {
   lyrics: boolean;
   waBlurChat: boolean; // WhatsApp Web blurs chat cards, messages and the open chat's name
   waBlurProfile: boolean; // WhatsApp Web blurs profile photos and the profile sheet
+  waShowNames: boolean; // while chats are blurred, chat and sender names stay readable
   miniIsland: boolean; // macOS: the mini player sits at the top middle of the screen
   miniGlass: boolean; // the mini player blurs the desktop behind it
   miniAuto: MiniAuto;
@@ -187,7 +188,7 @@ export interface BrowserApi {
   newIncognito(): void;
   toggleAdblock(): void;
   setLyrics(on: boolean): void;
-  setWaPrivacy(which: 'chat' | 'profile', on: boolean): void;
+  setWaPrivacy(which: 'chat' | 'profile' | 'names', on: boolean): void;
   setMiniIsland(on: boolean): void;
   setMiniGlass(on: boolean): void;
   setMiniAuto(when: MiniAuto): void;

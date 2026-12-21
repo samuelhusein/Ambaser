@@ -280,17 +280,22 @@ function mountWaButton() {
       <button type="button" data-which="chat" data-on="off">Off</button>
       <button type="button" data-which="chat" data-on="on">On</button>
     </div></div>
+    <div class="ambaser-wa-row" data-names-row><span>Show names</span><div role="group" aria-label="Show names while chats are blurred">
+      <button type="button" data-which="names" data-on="off">Off</button>
+      <button type="button" data-which="names" data-on="on">On</button>
+    </div></div>
     <div class="ambaser-wa-row"><span>Blur profiles</span><div role="group" aria-label="Blur profiles">
       <button type="button" data-which="profile" data-on="off">Off</button>
       <button type="button" data-which="profile" data-on="on">On</button>
     </div></div>`;
     host.append(fab, panel);
-    let state = { chat: false, profile: false, ...placeWaButtonOnPage(20, 96) };
+    let state = { chat: false, profile: false, names: false, ...placeWaButtonOnPage(20, 96) };
     let open = false;
     let drag = null;
     const markBlur = () => {
         document.documentElement.toggleAttribute('data-ambaser-blur-chat', state.chat);
         document.documentElement.toggleAttribute('data-ambaser-blur-profile', state.profile);
+        document.documentElement.toggleAttribute('data-ambaser-show-names', state.names);
     };
     const paint = () => {
         markBlur();
@@ -306,10 +311,15 @@ function mountWaButton() {
             title.style.cssText = 'margin:0 0 4px;font-size:12px;font-weight:600;color:#4f5058';
         for (const row of panel.querySelectorAll('.ambaser-wa-row'))
             row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px';
+        // Names only matter while the chats are blurred.
+        const namesRow = panel.querySelector('[data-names-row]');
+        if (namesRow)
+            namesRow.style.opacity = state.chat ? '1' : '.45';
         for (const group of panel.querySelectorAll('[role="group"]'))
             group.style.cssText = 'display:flex;padding:2px;border-radius:9px;background:rgba(0,0,0,.06)';
         for (const button of panel.querySelectorAll('button')) {
-            const pressed = (button.dataset.on === 'on') === (button.dataset.which === 'chat' ? state.chat : state.profile);
+            const which = button.dataset.which;
+            const pressed = (button.dataset.on === 'on') === state[which];
             button.setAttribute('aria-pressed', String(pressed));
             button.style.cssText = `width:48px;height:24px;margin:0;padding:0;border:0;border-radius:7px;font:inherit;font-size:12px;cursor:pointer;background:${pressed ? '#fff' : 'transparent'};color:${pressed ? '#1d1d1f' : '#4f5058'};font-weight:${pressed ? 600 : 400}`;
         }
@@ -334,7 +344,7 @@ function mountWaButton() {
         const row = value;
         if (typeof row.chat !== 'boolean' || typeof row.profile !== 'boolean')
             return;
-        state = { chat: row.chat, profile: row.profile, ...placeWaButtonOnPage(row.right, row.bottom) };
+        state = { chat: row.chat, profile: row.profile, names: row.names === true, ...placeWaButtonOnPage(row.right, row.bottom) };
         paint();
     };
     fab.addEventListener('pointerdown', (event) => {
@@ -374,10 +384,10 @@ function mountWaButton() {
         if (!(button instanceof HTMLButtonElement))
             return;
         const which = button.dataset.which;
-        if (which !== 'chat' && which !== 'profile')
+        if (which !== 'chat' && which !== 'profile' && which !== 'names')
             return;
         const on = button.dataset.on === 'on';
-        state = which === 'chat' ? { ...state, chat: on } : { ...state, profile: on };
+        state = { ...state, [which]: on };
         paint();
         electron_1.ipcRenderer.send('wa:privacy-toggle', which, on);
     });
@@ -431,7 +441,58 @@ function openWaBubble(target) {
     found?.setAttribute('data-ambaser-open', '');
     waOpenBubble = found;
 }
+// Marks the names that "Show names" leaves readable: the title of each chat card, the open chat's name,
+// and the sender line of a group message. WhatsApp gives none of them a stable name, so they are found
+// by where they sit. Only marking happens here; the stylesheet decides what is blurred.
+const WA_NAME = 'data-ambaser-name';
+const WA_TEXT = 'span[dir], span[title]';
+let waMarkQueued = false;
+function markWaName(el) {
+    if (el && !el.hasAttribute(WA_NAME))
+        el.setAttribute(WA_NAME, '');
+}
+// A group message starts with the sender: the first text in the bubble, before the message text and
+// outside a quoted reply. Its line is marked whole, so a phone number beside a "~ name" shows too.
+function markWaSender(message, text, chatName) {
+    // An incoming group message's id reads "false_<group>@g.us_…". Failing that: an incoming message whose
+    // sender ("[10:21, 12/20/2026] Budi: ") is not the chat itself, which is a one-to-one chat.
+    const sender = /\]\s*(.+?):\s*$/.exec(text.getAttribute('data-pre-plain-text') ?? '')?.[1]?.trim();
+    const incoming = message.matches('.message-in') || !!message.querySelector('.message-in');
+    const group = /^false_[^_]*@g\.us_/.test(message.getAttribute('data-id') ?? '') || (incoming && !!sender && sender !== chatName);
+    if (!group)
+        return;
+    const first = Array.from(message.querySelectorAll(WA_TEXT)).find((el) => !text.contains(el) && !el.contains(text) && !!(el.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING) && !el.closest('.quoted-mention'));
+    if (!first)
+        return;
+    let line = first;
+    while (line.parentElement && line.parentElement !== message && !line.parentElement.contains(text) &&
+        !line.parentElement.querySelector('.quoted-mention, img, video, canvas'))
+        line = line.parentElement;
+    markWaName(line);
+}
+function markWaNames() {
+    waMarkQueued = false;
+    for (const row of document.querySelectorAll('#pane-side :is([role="row"], [role="listitem"])')) {
+        if (!row.querySelector('[role="row"], [role="listitem"]'))
+            markWaName(row.querySelector(WA_TEXT)); // the title comes first
+    }
+    const title = document.querySelector('#main header')?.querySelector(WA_TEXT);
+    markWaName(title);
+    const chatName = title?.textContent?.trim() ?? '';
+    for (const text of document.querySelectorAll('#main [data-pre-plain-text]')) {
+        const message = text.closest('[data-id]');
+        if (message)
+            markWaSender(message, text, chatName);
+    }
+}
 if (location.hostname === 'web.whatsapp.com') {
+    // Once per frame at most: WhatsApp changes the page all the time.
+    new MutationObserver(() => {
+        if (waMarkQueued)
+            return;
+        waMarkQueued = true;
+        requestAnimationFrame(markWaNames);
+    }).observe(document, { childList: true, subtree: true });
     document.addEventListener('mouseover', (event) => openWaBubble(event.target), true);
     document.documentElement?.addEventListener('mouseleave', () => openWaBubble(null));
     window.addEventListener('blur', () => openWaBubble(null));
