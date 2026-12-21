@@ -227,8 +227,8 @@ export function waButtonCss(): string {
 }
 html[data-ambaser-blur-chat] #${WA_BUTTON_ID} > button,
 html[data-ambaser-blur-profile] #${WA_BUTTON_ID} > button {
-  background: #0a66c2 !important;
-  border-color: #8eb7ff !important;
+  background: #047651 !important;
+  border-color: #8fdcb8 !important;
 }
 `;
 }

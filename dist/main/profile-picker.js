@@ -49,7 +49,7 @@ function pickProfile(title, icon) {
         const win = new electron_1.BrowserWindow({
             width: 640,
             height: 560,
-            backgroundColor: '#1c1b3c', // the page's own, so no white flash
+            backgroundColor: '#0d2018', // the page's own, so no white flash
             // The page runs to the top of the window on macOS and is dragged by its empty parts.
             ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' } : {}),
             title,

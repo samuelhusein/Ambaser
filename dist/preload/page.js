@@ -301,8 +301,8 @@ function mountWaButton() {
         markBlur();
         const live = state.chat || state.profile;
         host.style.cssText = `position:fixed;z-index:2147483647;right:${state.right}px;bottom:${state.bottom}px;width:${WA_BUTTON_SIZE}px;height:${WA_BUTTON_SIZE}px;display:block;overflow:visible;margin:0;padding:0;border:0;background:transparent;pointer-events:none`;
-        const fill = live ? '#0a66c2' : '#1c1e22';
-        const ring = live ? '#8eb7ff' : '#f5f5f7';
+        const fill = live ? '#047651' : '#1c1e22';
+        const ring = live ? '#8fdcb8' : '#f5f5f7';
         fab.style.cssText = `position:absolute;inset:0;width:${WA_BUTTON_SIZE}px;height:${WA_BUTTON_SIZE}px;display:grid;place-items:center;margin:0;padding:0;border-radius:50%;border:2px solid ${ring} !important;background:${fill} !important;color:#f5f5f7 !important;box-shadow:0 8px 24px rgba(0,0,0,.45);cursor:pointer !important;pointer-events:auto;touch-action:none`;
         fab.setAttribute('aria-expanded', String(open));
         panel.style.cssText = `position:absolute;right:0;bottom:52px;width:232px;box-sizing:border-box;padding:12px;border-radius:14px;border:1px solid rgba(0,0,0,.12);background:#fbfbfd;color:#1d1d1f;box-shadow:0 12px 40px rgba(0,0,0,.28);font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;pointer-events:auto;display:${open ? 'block' : 'none'}`;

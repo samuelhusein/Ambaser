@@ -211,8 +211,8 @@ function waButtonCss() {
 }
 html[data-ambaser-blur-chat] #${exports.WA_BUTTON_ID} > button,
 html[data-ambaser-blur-profile] #${exports.WA_BUTTON_ID} > button {
-  background: #0a66c2 !important;
-  border-color: #8eb7ff !important;
+  background: #047651 !important;
+  border-color: #8fdcb8 !important;
 }
 `;
 }
