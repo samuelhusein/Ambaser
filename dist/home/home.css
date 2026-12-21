@@ -14,13 +14,21 @@
   --edge-x: clamp(16px, 4vw, 40px);
   --edge-top: clamp(24px, 7vh, 72px);
 }
-:root { --g1: light-dark(#e9e9ee, #2b2c31); --g2: light-dark(#dfe0e6, #1d1e22); --g3: light-dark(#ececf1, #27282d); --accent: light-dark(#0a66c2, #6cb2ff); }
-:root[data-theme="midnight"] { --g1: light-dark(#d8e1f8, #101f45); --g2: light-dark(#e3dcf5, #17143a); --g3: light-dark(#d5eaf6, #0c2d4a); --accent: light-dark(#2f4fc4, #93b0ff); }
-:root[data-theme="titanium"] { --g1: light-dark(#ebe7df, #4b4843); --g2: light-dark(#d8d5ce, #282725); --g3: light-dark(#f0ede6, #55514a); --accent: light-dark(#6b5f4a, #d9cdb4); }
-:root[data-theme="aurora"] { --g1: light-dark(#eadcfb, #3b1d5e); --g2: light-dark(#dae5fc, #142f58); --g3: light-dark(#d2f1ea, #0d4a4a); --accent: light-dark(#6a3fd0, #c3adff); }
-:root[data-theme="rose"] { --g1: light-dark(#f8dedd, #4d2b31); --g2: light-dark(#eedde8, #2c1d2a); --g3: light-dark(#f9e6d8, #5a3a32); --accent: light-dark(#a8475c, #f2b5bd); }
-:root[data-theme="champagne"] { --g1: light-dark(#f6e9cc, #4c3e24); --g2: light-dark(#ede2d0, #2a241a); --g3: light-dark(#fbf0da, #58462f); --accent: light-dark(#82601a, #e9cf93); }
-:root[data-theme="emerald"] { --g1: light-dark(#d4eee0, #103c2f); --g2: light-dark(#d5eaec, #0a272b); --g3: light-dark(#e4f1de, #1d4331); --accent: light-dark(#12684a, #8bd8b4); }
+:root { --g1: light-dark(oklch(92.5% 0.006 162), oklch(31.5% 0.008 162)); --g2: light-dark(oklch(89.5% 0.006 162), oklch(22.5% 0.008 162)); --g3: light-dark(oklch(94.5% 0.006 162), oklch(27.5% 0.008 162)); --accent: light-dark(oklch(47.5% 0.1 162), oklch(80% 0.115 162)); }
+:root[data-theme="midnight"] { --g1: light-dark(oklch(92.5% 0.022 255), oklch(31.5% 0.055 255)); --g2: light-dark(oklch(89.5% 0.022 268), oklch(22.5% 0.055 268)); --g3: light-dark(oklch(94.5% 0.022 240), oklch(27.5% 0.055 240)); --accent: light-dark(oklch(47% 0.16 264), oklch(79% 0.1 264)); }
+:root[data-theme="titanium"] { --g1: light-dark(oklch(92.5% 0.01 80), oklch(31.5% 0.012 80)); --g2: light-dark(oklch(89.5% 0.01 80), oklch(22.5% 0.012 80)); --g3: light-dark(oklch(94.5% 0.01 80), oklch(27.5% 0.012 80)); --accent: light-dark(oklch(49% 0.035 80), oklch(86% 0.035 80)); }
+:root[data-theme="aurora"] { --g1: light-dark(oklch(92.5% 0.03 165), oklch(31.5% 0.055 165)); --g2: light-dark(oklch(89.5% 0.03 235), oklch(22.5% 0.055 235)); --g3: light-dark(oklch(94.5% 0.03 300), oklch(27.5% 0.055 300)); --accent: light-dark(oklch(47% 0.08 205), oklch(84% 0.1 195)); }
+:root[data-theme="rose"] { --g1: light-dark(oklch(92.5% 0.024 5), oklch(31.5% 0.042 5)); --g2: light-dark(oklch(89.5% 0.024 345), oklch(22.5% 0.042 345)); --g3: light-dark(oklch(94.5% 0.024 25), oklch(27.5% 0.042 25)); --accent: light-dark(oklch(50% 0.135 5), oklch(84% 0.075 5)); }
+:root[data-theme="champagne"] { --g1: light-dark(oklch(92.5% 0.034 88), oklch(31.5% 0.04 88)); --g2: light-dark(oklch(89.5% 0.034 78), oklch(22.5% 0.04 78)); --g3: light-dark(oklch(94.5% 0.034 68), oklch(27.5% 0.04 68)); --accent: light-dark(oklch(48% 0.09 82), oklch(87% 0.085 88)); }
+:root[data-theme="emerald"] { --g1: light-dark(oklch(92.5% 0.03 162), oklch(31.5% 0.045 162)); --g2: light-dark(oklch(89.5% 0.03 175), oklch(22.5% 0.045 175)); --g3: light-dark(oklch(94.5% 0.03 150), oklch(27.5% 0.045 150)); --accent: light-dark(oklch(47% 0.1 158), oklch(85% 0.115 158)); }
+/* Incognito has its own colour, the same as its toolbar, whatever the theme or mode. */
+:root.incognito {
+  color-scheme: dark;
+  --g1: oklch(31.5% 0.085 300);
+  --g2: oklch(22.5% 0.06 300);
+  --g3: oklch(27.5% 0.075 300);
+  --accent: oklch(82% 0.1 300);
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
@@ -83,9 +91,9 @@ body {
   padding: var(--edge-top) var(--edge-x) 40px;
   min-height: 100vh;
   background:
-    radial-gradient(90% 75% at 0% 0%, var(--g1), transparent 70%),
-    radial-gradient(80% 70% at 100% 8%, var(--g3), transparent 68%),
-    radial-gradient(100% 80% at 55% 110%, var(--g2), transparent 72%),
+    radial-gradient(90% 75% at 0% 0% in oklab, var(--g1), transparent 70%),
+    radial-gradient(80% 70% at 100% 8% in oklab, var(--g3), transparent 68%),
+    radial-gradient(100% 80% at 55% 110% in oklab, var(--g2), transparent 72%),
     var(--bg);
   background-attachment: fixed;
   color: var(--fg);

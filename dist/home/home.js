@@ -163,6 +163,7 @@ fetch('mybrowser://home/api/data')
   .then((res) => res.json())
   .then((data) => {
     document.documentElement.dataset.theme = data.theme;
+    document.documentElement.classList.toggle('incognito', data.incognito);
     byId('incognito-note').hidden = !data.incognito;
     // First, so that nothing below can keep it from showing. An app started before the page could be set
     // does not send "home" yet, and shows the page as it was.

@@ -1,17 +1,17 @@
-/* Always the night sky of the app icon, in light mode too. */
-:root { color-scheme: dark; --glow: #9175e6; }
+/* Always the app icon's green, dark in light mode too. */
+:root { color-scheme: dark; --glow: #2fae80; }
 * { box-sizing: border-box; }
-/* The colour of the profile pointed at: it lights the sky and the dot of the mark. */
-@property --glow { syntax: "<color>"; inherits: true; initial-value: #9175e6; }
+/* The colour of the profile pointed at: it lights the background and the mark. */
+@property --glow { syntax: "<color>"; inherits: true; initial-value: #2fae80; }
 body {
   margin: 0;
   min-height: 100vh;
   display: flex;
   padding: 40px 24px;
   background:
-    radial-gradient(90% 60% at 50% 0, color-mix(in srgb, var(--glow) 34%, transparent), transparent 70%),
-    linear-gradient(135deg, #36235f, #1c1b3c 48%, #0f3a49) fixed;
-  color: #eafcff;
+    radial-gradient(90% 60% at 50% 0 in oklab, color-mix(in srgb, var(--glow) 34%, transparent), transparent 70%),
+    linear-gradient(135deg in oklab, oklch(31.5% 0.05 162), oklch(22.5% 0.035 162) 48%, oklch(27.5% 0.045 162)) fixed;
+  color: #eefaf4;
   font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   text-align: center;
   user-select: none;
@@ -20,12 +20,9 @@ body {
 }
 main { margin: auto; width: 100%; }
 #mark { width: 96px; height: 102px; overflow: visible; }
-#mark path { fill: none; stroke-width: 112; stroke-linecap: round; stroke-dasharray: 1 2; animation: draw 450ms cubic-bezier(0.4, 0, 0.2, 1) both; }
-#mark path + path { animation-delay: 250ms; }
-#mark circle { fill: color-mix(in srgb, var(--glow) 55%, white); transform-origin: 512px 642px; animation: drop 350ms 650ms cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+#mark path { fill: none; stroke: color-mix(in oklab, var(--glow) 45%, white); stroke-width: 54; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 2; animation: draw 800ms cubic-bezier(0.4, 0, 0.2, 1) both; }
 /* Starts past the end of the dash, so that the round cap does not show early. */
 @keyframes draw { from { stroke-dashoffset: 1.2; opacity: 0; } 1% { opacity: 1; } to { stroke-dashoffset: 0; } }
-@keyframes drop { from { scale: 0; } }
 h1 { margin: 20px 0 32px; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
 /* At most five in a row, so ten profiles make two even rows. */
 #profiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px 12px; max-width: 572px; margin: 0 auto; }
@@ -53,15 +50,15 @@ button {
   border-radius: 24px;
   background: linear-gradient(160deg, color-mix(in srgb, var(--c) 55%, white), var(--c) 55%);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 60%), 0 6px 16px rgb(0 0 0 / 30%);
-  color: #1c1b3c;
+  color: #10251c;
   font-size: 34px;
   font-weight: 700;
   transition: translate 180ms ease, box-shadow 180ms ease;
 }
 button:hover .avatar, button:focus-visible .avatar { translate: 0 -6px; box-shadow: inset 0 1px 0 rgb(255 255 255 / 60%), 0 14px 28px color-mix(in srgb, var(--c) 45%, transparent); }
-button:focus-visible .avatar { outline: 3px solid #eafcff; outline-offset: 3px; }
+button:focus-visible .avatar { outline: 3px solid #eefaf4; outline-offset: 3px; }
 button:active .avatar { translate: 0 -2px; }
-.name { max-width: 100%; overflow-wrap: anywhere; line-height: 1.35; color: #c9cbe4; }
+.name { max-width: 100%; overflow-wrap: anywhere; line-height: 1.35; color: #c3d2ca; }
 button:hover .name, button:focus-visible .name { color: #fff; }
 .grey { --c: #bdc1c6; }
 .blue { --c: #8ab4f8; }
@@ -74,5 +71,5 @@ button:hover .name, button:focus-visible .name { color: #fff; }
 body[class] { --glow: var(--c); }
 @media (prefers-reduced-motion: reduce) {
   body, .avatar { transition: none; }
-  #mark path, #mark circle { animation: none; }
+  #mark path { animation: none; }
 }
