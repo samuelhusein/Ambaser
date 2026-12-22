@@ -145,7 +145,13 @@ button, input { font: inherit; color: var(--fg); }
 .site-btn:not([hidden]) + #address { padding-left: 36px; }
 .qr-btn { left: auto; right: 4px; }
 .qr-btn svg { width: 15px; height: 15px; }
-#address:has(+ .qr-btn:not([hidden])) { padding-right: 36px; }
+#address:has(~ .qr-btn:not([hidden])) { padding-right: 36px; }
+/* Left of the QR button, or in its place on pages without one. */
+.zoom-btn { left: auto; right: 4px; }
+.zoom-btn:has(+ .qr-btn:not([hidden])) { right: 32px; }
+.zoom-btn svg { width: 15px; height: 15px; }
+#address:has(+ .zoom-btn:not([hidden])) { padding-right: 36px; }
+#address:has(+ .zoom-btn:not([hidden]) + .qr-btn:not([hidden])) { padding-right: 64px; }
 
 /* Lined up with the address bar: 3 buttons on its left, 1 on its right. */
 .dropdown {
@@ -446,6 +452,9 @@ select.field option:hover, select.field option:focus-visible { background: var(-
 .menu-panel .row svg { order: -1; flex: none; width: 16px; height: 16px; }
 .qr-panel, .profiles-panel { width: 280px; padding: 12px; gap: 8px; max-height: none; }
 .qr-panel[hidden], .profiles-panel[hidden] { display: none; }
+.zoom-panel { flex-direction: row; align-items: center; gap: var(--gap); width: auto; padding: 6px; }
+.zoom-panel .text-btn { height: 28px; min-height: 0; margin: 0 0 0 4px; }
+.zoom-percent { min-width: 52px; padding-left: var(--edge); font-variant-numeric: tabular-nums; }
 .qr-panel img { display: block; width: 100%; height: auto; border-radius: 8px; image-rendering: pixelated; }
 .qr-panel img[hidden] { display: none; }
 .qr-panel .note { flex: none; max-height: 54px; overflow: hidden; overflow-wrap: anywhere; font-size: 12px; text-align: center; }

@@ -43,6 +43,7 @@ export interface BrowserState {
   profile: Profile | null; // the one in use; null while there is only one
   activeId: number | null;
   split: boolean; // two tabs are shown side by side
+  zoom: number; // the active page's, in percent
   isActiveSettings: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
@@ -205,6 +206,9 @@ export interface BrowserApi {
   toggleDevTools(): void;
   showMemory(): void;
   onShowHistory(callback: () => void): void;
+  zoom(action: 'in' | 'out' | 'reset'): void;
+  // The user has just zoomed the active page.
+  onZoom(callback: (percent: number) => void): void;
   // A thumbnail of the tab as a data: URL, or null if there is none yet.
   previewTab(id: number): Promise<string | null>;
   dropTab(id: number, drop: TabDrop): void;

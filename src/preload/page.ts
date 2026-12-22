@@ -1,6 +1,6 @@
 // Runs in web pages and exposes nothing to them. Electron can only answer "allowed or not", so a site
 // that has never asked about notifications would read "denied" and never ask. This reports "default".
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webFrame } from 'electron';
 
 if (ipcRenderer.sendSync('permission:notifications') === 'default') {
   contextBridge.executeInMainWorld({
@@ -148,6 +148,9 @@ let release: ReturnType<typeof setTimeout> | undefined;
 let bubble: HTMLElement | null = null;
 
 function canScroll(path: EventTarget[], left: boolean): boolean {
+  // A pinched-in page first moves about inside the window.
+  const view = window.visualViewport;
+  if (view && view.scale > 1 && (left ? view.offsetLeft > 1 : view.offsetLeft < document.documentElement.clientWidth - view.width - 1)) return true;
   return path.some((node) => {
     if (!(node instanceof Element)) return false;
     const root = node === document.scrollingElement;
@@ -227,6 +230,27 @@ window.addEventListener('wheel', (event) => {
 }, { passive: true });
 window.addEventListener('pageshow', () => (lastWheel = performance.now()));
 ipcRenderer.on('swipe:end', endSwipe);
+
+// A trackpad pinch magnifies the page smoothly, as in Chrome; Electron has that off. The browser shows how far.
+const MAX_PINCH = 5; // as in shared/zoom.ts, which a sandboxed preload cannot load
+webFrame.setVisualZoomLevelLimits(1, MAX_PINCH);
+let pinch = 1;
+function reportPinch(): void {
+  const scale = window.visualViewport?.scale ?? 1;
+  if (Math.abs(scale - pinch) < 0.001) return; // resizing the window fires this too
+  pinch = scale;
+  ipcRenderer.send('zoom:pinch', scale);
+}
+window.visualViewport?.addEventListener('resize', reportPinch);
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) pinch = 1; // back from the cache; the browser counts from 1 again
+  reportPinch();
+});
+// The limits are the only way to set the scale from here.
+ipcRenderer.on('zoom:unpinch', () => {
+  webFrame.setVisualZoomLevelLimits(1, 1);
+  webFrame.setVisualZoomLevelLimits(1, MAX_PINCH);
+});
 
 document.addEventListener('visibilitychange', () => ipcRenderer.send('page:visibility', document.hidden));
 

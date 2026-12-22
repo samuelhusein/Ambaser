@@ -21,7 +21,8 @@ A small desktop web browser built on Electron and TypeScript. It has its own tab
 - **Profiles**: Menu > Profiles adds, opens, renames, recolours or deletes a profile with its own logins, history, favorites and settings. With more than one, a coloured avatar at the top right and a line along the window show which one you are in, and Ambaser asks which one to use when it starts. Each one runs as its own copy of the app, so it uses more memory; an extra profile quits when its last window closes, and must be closed before it can be deleted. The first profile cannot be deleted.
 - **QR code**: the button at the right end of the address bar shows the current page's address as a QR code, to open it on a phone. It is made locally.
 - **Certificate warnings**: a bad certificate shows a warning page. "Proceed" is remembered for that host in the normal profile.
-- **Find in page, zoom, reopen closed tab, restore last session.**
+- **Zoom**: pinch on the trackpad to magnify the page smoothly, up to 5 times. `Ctrl` with a two-finger scroll or the mouse wheel (not on macOS), or the keyboard, zooms the whole page in Chrome's steps from 25% to 500%. A bubble shows the percentage with buttons to zoom out, in and reset, and a magnifier stays in the address bar until the page is back at 100%.
+- **Find in page, reopen closed tab, restore last session.**
 
 ## Requirements
 
@@ -74,6 +75,7 @@ On macOS use `Cmd` instead of `Ctrl`.
 | `F12` or `Ctrl+Shift+I` | Developer tools for the page |
 | `Ctrl+Alt+Shift+I` | Developer tools for the browser UI |
 | `Ctrl+Plus` / `Ctrl+-` / `Ctrl+0` | Zoom in / out / reset |
+| `Ctrl` + scroll (not on macOS) | Zoom in / out |
 
 ## Project layout
 
