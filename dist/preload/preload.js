@@ -66,6 +66,10 @@ const api = {
     setNetwork: (settings) => electron_1.ipcRenderer.invoke('network:set', JSON.stringify(settings)),
     find: (text, forward, next) => electron_1.ipcRenderer.send('find:query', text, forward, next),
     stopFind: () => electron_1.ipcRenderer.send('find:stop'),
+    zoom: (action) => electron_1.ipcRenderer.send('zoom:step', action),
+    onZoom: (callback) => {
+        electron_1.ipcRenderer.on('zoom:show', (_event, percent) => callback(percent));
+    },
     onShowFind: (callback) => {
         electron_1.ipcRenderer.on('find:show', () => callback());
     },

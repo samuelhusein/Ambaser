@@ -27,6 +27,7 @@
       <div class="address-box">
         <button id="site-btn" class="site-btn" title="Site settings" hidden></button>
         <input id="address" type="text" spellcheck="false" autocomplete="off" placeholder="Search Google or enter a web address">
+        <button id="zoom-btn" class="site-btn zoom-btn" data-icon="zoom" hidden></button>
         <button id="qr-btn" class="site-btn qr-btn" title="QR code for this page" data-icon="qr" hidden></button>
       </div>
       <button id="update-badge" class="badge update-badge" hidden></button>
@@ -127,6 +128,12 @@
     <button id="find-prev" class="icon-btn" title="Previous" data-icon="back"></button>
     <button id="find-next" class="icon-btn" title="Next" data-icon="forward"></button>
     <button id="find-close" class="icon-btn" title="Close" data-icon="close"></button>
+  </div>
+  <div id="zoom-panel" class="downloads zoom-panel" role="dialog" aria-label="Zoom" hidden>
+    <span id="zoom-percent" class="zoom-percent" role="status"></span>
+    <button id="zoom-out" class="icon-btn" title="Zoom out" data-icon="minus"></button>
+    <button id="zoom-in" class="icon-btn" title="Zoom in" data-icon="plus"></button>
+    <button id="zoom-reset" class="text-btn">Reset</button>
   </div>
   <div id="preview" class="preview" hidden>
     <img id="preview-image" alt="">

@@ -66,6 +66,10 @@ const api: BrowserApi = {
   setNetwork: (settings: NetworkSettings) => ipcRenderer.invoke('network:set', JSON.stringify(settings)),
   find: (text: string, forward: boolean, next: boolean) => ipcRenderer.send('find:query', text, forward, next),
   stopFind: () => ipcRenderer.send('find:stop'),
+  zoom: (action: 'in' | 'out' | 'reset') => ipcRenderer.send('zoom:step', action),
+  onZoom: (callback: (percent: number) => void) => {
+    ipcRenderer.on('zoom:show', (_event, percent: number) => callback(percent));
+  },
   onShowFind: (callback: () => void) => {
     ipcRenderer.on('find:show', () => callback());
   },

@@ -158,6 +158,10 @@ let lastWheel = performance.now(); // momentum from the previous page's swipe mu
 let release;
 let bubble = null;
 function canScroll(path, left) {
+    // A pinched-in page first moves about inside the window.
+    const view = window.visualViewport;
+    if (view && view.scale > 1 && (left ? view.offsetLeft > 1 : view.offsetLeft < document.documentElement.clientWidth - view.width - 1))
+        return true;
     return path.some((node) => {
         if (!(node instanceof Element))
             return false;
@@ -243,6 +247,28 @@ window.addEventListener('wheel', (event) => {
 }, { passive: true });
 window.addEventListener('pageshow', () => (lastWheel = performance.now()));
 electron_1.ipcRenderer.on('swipe:end', endSwipe);
+// A trackpad pinch magnifies the page smoothly, as in Chrome; Electron has that off. The browser shows how far.
+const MAX_PINCH = 5; // as in shared/zoom.ts, which a sandboxed preload cannot load
+electron_1.webFrame.setVisualZoomLevelLimits(1, MAX_PINCH);
+let pinch = 1;
+function reportPinch() {
+    const scale = window.visualViewport?.scale ?? 1;
+    if (Math.abs(scale - pinch) < 0.001)
+        return; // resizing the window fires this too
+    pinch = scale;
+    electron_1.ipcRenderer.send('zoom:pinch', scale);
+}
+window.visualViewport?.addEventListener('resize', reportPinch);
+window.addEventListener('pageshow', (event) => {
+    if (event.persisted)
+        pinch = 1; // back from the cache; the browser counts from 1 again
+    reportPinch();
+});
+// The limits are the only way to set the scale from here.
+electron_1.ipcRenderer.on('zoom:unpinch', () => {
+    electron_1.webFrame.setVisualZoomLevelLimits(1, 1);
+    electron_1.webFrame.setVisualZoomLevelLimits(1, MAX_PINCH);
+});
 document.addEventListener('visibilitychange', () => electron_1.ipcRenderer.send('page:visibility', document.hidden));
 // The sandboxed preload cannot load another file, so the lock button lives here.
 // Tried more than once: this script can run before the address or the document exists.

@@ -71,6 +71,7 @@ const GROUP_COLOR_NAMES = ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'pu
 const ICONS = {
     edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
     more: 'M12 4a1 1 0 1 0 0 2a1 1 0 1 0 0-2M12 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2M12 18a1 1 0 1 0 0 2a1 1 0 1 0 0-2',
+    zoom: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5M8 11h6M11 8v6',
     qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2',
     user: 'M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8M5 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5',
     back: 'M19 12H5M11 6l-6 6 6 6',
@@ -654,6 +655,9 @@ function render(state) {
     if (siteUrl !== null && siteUrl !== `${state.activeId} ${current}`)
         closeSite(); // it described another page
     shownUrl = `${state.activeId} ${current}`;
+    if (switched)
+        closePop(zoomPanel);
+    drawZoom(state.zoom);
     for (const [id, image] of faviconCache)
         if (!image.isConnected)
             faviconCache.delete(id); // closed tabs, old icons
@@ -837,7 +841,8 @@ function resizeChrome() {
     const media = mediaPanel.hidden ? 0 : Math.ceil(mediaPanel.getBoundingClientRect().bottom) + 16;
     const updating = updatePanel.hidden ? 0 : Math.ceil(updatePanel.getBoundingClientRect().bottom) + 16;
     const palette = paletteBox.hidden ? 0 : Math.ceil(paletteBox.getBoundingClientRect().bottom) + 16;
-    api.setDropdownHeight(panelOpen() ? 100000 : Math.max(palette, dropdown, editor, preview, find, site, downloads, favmenu, updating, qr, profiles, menu, media));
+    const zoom = zoomPanel.hidden ? 0 : Math.ceil(zoomPanel.getBoundingClientRect().bottom) + 16;
+    api.setDropdownHeight(panelOpen() ? 100000 : Math.max(palette, dropdown, editor, preview, find, site, downloads, favmenu, updating, qr, profiles, menu, media, zoom));
 }
 function drawDropdown() {
     el.dropdown.replaceChildren(...items.map(suggestionElement));
@@ -1219,11 +1224,12 @@ el.downloadsButton.addEventListener('click', () => {
         closeDownloads();
 });
 el.downloads.addEventListener('mouseenter', keepDownloads);
+const popupOpen = () => panelOpen() || items.length > 0 || [el.editor, el.sitePanel, el.favmenu, updatePanel, qrPanel, profilesPanel, menuPanel, mediaPanel, paletteBox].some((e) => !e.hidden);
 // It never takes the place of something the user has open.
 api.onDownloadStarted(() => {
-    const busy = panelOpen() || items.length > 0 || document.activeElement === el.address || [el.editor, el.sitePanel, el.favmenu, updatePanel, qrPanel, profilesPanel, menuPanel, mediaPanel, paletteBox].some((e) => !e.hidden);
-    if (busy || !el.downloads.hidden)
+    if (popupOpen() || document.activeElement === el.address || !el.downloads.hidden)
         return;
+    closePop(zoomPanel); // it is in the same place
     openDownloads();
     closeDownloadsSoon();
 });
@@ -1432,7 +1438,12 @@ function closePop(panel) {
     if (panel.hidden)
         return;
     panel.hidden = true;
+    if (panel === zoomPanel)
+        drawZoom(zoomPercent);
     resizeChrome();
+}
+function placeUnder(button, panel) {
+    panel.style.right = `${Math.max(8, window.innerWidth - button.getBoundingClientRect().right - 4)}px`;
 }
 // The button toggles its panel; clicking elsewhere, leaving the window or pressing Escape closes it.
 function popup(button, panel, fill) {
@@ -1448,7 +1459,7 @@ function popup(button, panel, fill) {
         panel.hidden = false;
         // A button in the address bar gets its panel right under it, not at the window's edge.
         if (button.closest('.address-box'))
-            panel.style.right = `${Math.max(8, window.innerWidth - button.getBoundingClientRect().right - 4)}px`;
+            placeUnder(button, panel);
         resizeChrome();
     });
     document.addEventListener('mousedown', (event) => {
@@ -1477,6 +1488,45 @@ popup(document.getElementById('qr-btn'), qrPanel, async () => {
         await qrImage.decode(); // the panel is measured once it opens
     }
     qrText.textContent = !qr ? 'Open a web page to get its QR code.' : qr.image ? qr.url : 'This address is too long for a QR code.';
+});
+// ---- Zoom: a magnifier in the address bar while the page is not at 100%, and a bubble after every change ----
+const zoomButton = document.getElementById('zoom-btn');
+const zoomPanel = document.getElementById('zoom-panel');
+const zoomText = document.getElementById('zoom-percent');
+const ZOOM_SHOWN_MS = 1500;
+let zoomPercent = 100;
+let zoomTimer;
+function drawZoom(percent) {
+    zoomPercent = percent;
+    zoomText.textContent = `${percent}%`;
+    zoomButton.title = `Zoom: ${percent}%`;
+    zoomButton.hidden = percent === 100 && zoomPanel.hidden; // stays while the bubble points at it
+}
+const keepZoom = () => clearTimeout(zoomTimer);
+function closeZoomSoon() {
+    keepZoom();
+    if (!zoomPanel.matches(':hover'))
+        zoomTimer = setTimeout(() => closePop(zoomPanel), ZOOM_SHOWN_MS);
+}
+// Opened with the magnifier it stays until something else is clicked, or the pointer has been on it and left.
+popup(zoomButton, zoomPanel, async () => keepZoom());
+zoomPanel.addEventListener('mouseenter', keepZoom);
+zoomPanel.addEventListener('mouseleave', closeZoomSoon);
+for (const action of ['in', 'out', 'reset']) {
+    document.getElementById(`zoom-${action}`).addEventListener('click', () => api.zoom(action));
+}
+api.onZoom((percent) => {
+    if (zoomPanel.hidden && !popupOpen()) {
+        closeDownloads();
+        zoomPanel.hidden = false;
+        drawZoom(percent);
+        placeUnder(zoomButton, zoomPanel);
+        resizeChrome();
+    }
+    else
+        drawZoom(percent);
+    if (!zoomPanel.hidden)
+        closeZoomSoon();
 });
 // ---- Media control center: every tab that played sound, with its player's controls ----
 const mediaButton = document.getElementById('media-btn');
@@ -1811,7 +1861,7 @@ function openPalette() {
     closeFavmenu();
     hidePreview();
     closeFind();
-    for (const popup of [menuPanel, qrPanel, profilesPanel, mediaPanel, updatePanel])
+    for (const popup of [menuPanel, qrPanel, zoomPanel, profilesPanel, mediaPanel, updatePanel])
         closePop(popup);
     closeDownloads();
     paletteBox.hidden = false;

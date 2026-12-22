@@ -29,6 +29,7 @@ import { guardUploads } from './uploads';
 import { allHistory, clearHistory, loadHistory, recordVisit, removeVisit, retitle, setFavicon } from './history';
 import type { BrowserState, UpdateInfo, GroupState, MediaCommand, MediaInfo, MiniAuto, SiteInfo, TabDrop } from '../shared/types';
 import { MEDIA_COMMANDS, parseMedia } from '../shared/media';
+import { nextZoom, parsePinch, shownZoom, type ZoomAction } from '../shared/zoom';
 
 const MENU_REVEAL_HEIGHT = 61; // macOS menu bar (30) plus the title bar strip that slides in with it, in full screen
 const CHROME_HEIGHT = 120; // tab strip 40 + toolbar 44 + pinned bar 36
@@ -84,6 +85,7 @@ interface Tab {
   sleeping: boolean; // its page was dropped from memory; it reloads when selected
   lastActive: number; // ms since epoch
   media: boolean; // played sound since its page loaded, so it is listed in the media control center
+  pinch: number; // how far a trackpad pinch magnifies the page; 1 is not at all
   settings: boolean; // shows the settings panel instead of its page, until it navigates away
   moveTo(w: Win): void; // points the page's own event handlers at the window the tab was dragged to
 }
@@ -196,6 +198,8 @@ function unreadByHost(tabs: Tab[]): Map<string, number> {
   return counts;
 }
 
+const zoomOf = (tab: Tab): number => (tab.settings ? 100 : shownZoom(tab.view.webContents.getZoomFactor(), tab.pinch));
+
 function updateDockBadge(): void {
   const total = [...unreadByHost(windows.flatMap((w) => w.tabs)).values()].reduce((sum, n) => sum + n, 0);
   app.dock?.setBadge(total ? String(total) : '');
@@ -230,6 +234,7 @@ function snapshot({ tabs, groups, activeTab, pair }: Win): BrowserState {
     profile: listProfiles().length > 1 ? currentProfile() : null,
     activeId: activeTab ? activeTab.id : null,
     split: pair !== null,
+    zoom: activeTab ? zoomOf(activeTab) : 100,
     isActiveSettings: activeTab?.settings ?? false,
     canGoBack: activeTab ? activeTab.view.webContents.navigationHistory.canGoBack() : false,
     canGoForward: activeTab ? activeTab.view.webContents.navigationHistory.canGoForward() : false,
@@ -583,7 +588,7 @@ function createTab(w: Win, url: string, groupId: number | null = null, settings 
     return;
   }
   const view = new WebContentsView({ webPreferences: { ...webPreferences, partition: w.partition, preload: PAGE_PRELOAD } });
-  const tab: Tab = { id: nextId++, groupId: null, pinned: false, view, title: 'New Tab', url, favicon: null, loading: false, preview: null, sleeping: false, lastActive: Date.now(), media: false, settings, moveTo: (to) => (w = to) };
+  const tab: Tab = { id: nextId++, groupId: null, pinned: false, view, title: 'New Tab', url, favicon: null, loading: false, preview: null, sleeping: false, lastActive: Date.now(), media: false, pinch: 1, settings, moveTo: (to) => (w = to) };
   tabs.push(tab);
   moveToGroup(tabs, tab, groupId);
   const wc = view.webContents;
@@ -635,6 +640,17 @@ function createTab(w: Win, url: string, groupId: number | null = null, settings 
   wc.on('input-event', (_event, input) => {
     if (input.type === 'gestureScrollEnd' || input.type === 'gestureFlingStart') wc.send('swipe:end');
   });
+
+  // Ctrl and a two-finger scroll or the mouse wheel. Not sent when the page used the wheel itself, as maps do.
+  wc.on('zoom-changed', (_event, direction) => zoomTab(tab, direction));
+  // A trackpad pinch magnifies the page by itself (see the page preload); this only follows it.
+  wc.ipc.on('zoom:pinch', (_event, scale) => {
+    const pinch = parsePinch(scale);
+    if (pinch === tab.pinch) return;
+    tab.pinch = pinch;
+    showZoom(tab);
+  });
+  wc.on('did-navigate', () => (tab.pinch = 1)); // before onNav below tells the bar
 
   // Switching tabs also hides a page; only the tab still on screen means the browser itself went away.
   wc.ipc.on('page:visibility', (_event, hidden) => {
@@ -1228,6 +1244,9 @@ function registerIpc(): void {
     else wc.stopFindInPage('clearSelection');
   });
   onCommand('find:stop', stopFind);
+  onCommand('zoom:step', ({ activeTab }, action) => {
+    if (activeTab && (action === 'in' || action === 'out' || action === 'reset')) zoomTab(activeTab, action);
+  });
   onQuery('data:clear', async (w, kind) => {
     const warnings: Record<string, string> = {
       cache: 'Clear the cache?',
@@ -1530,10 +1549,27 @@ function onWindow(action: (w: Win) => void): () => void {
   };
 }
 
-function zoom(step: number | null): () => void {
+// Shows the zoom bubble under the address bar, as Chrome does after every change.
+function showZoom(tab: Tab): void {
+  const w = windows.find((o) => o.activeTab === tab);
+  if (w && !w.chrome.webContents.isDestroyed()) w.chrome.webContents.send('zoom:show', zoomOf(tab));
+}
+
+function zoomTab(tab: Tab, action: ZoomAction): void {
+  if (tab.settings) return; // the page behind the settings panel
+  const wc = tab.view.webContents;
+  wc.setZoomFactor(nextZoom(wc.getZoomFactor() * 100, action) / 100);
+  if (action === 'reset' && tab.pinch !== 1) {
+    tab.pinch = 1;
+    wc.send('zoom:unpinch');
+  }
+  for (const w of windows) broadcast(w); // Chromium zooms every tab of the site
+  showZoom(tab);
+}
+
+function zoom(action: ZoomAction): () => void {
   return onWindow(({ activeTab }) => {
-    const wc = activeTab?.view.webContents;
-    if (wc) wc.setZoomLevel(step === null ? 0 : Math.max(-3, Math.min(5, wc.getZoomLevel() + step)));
+    if (activeTab) zoomTab(activeTab, action);
   });
 }
 
@@ -1638,10 +1674,10 @@ function buildMenu(): void {
           { label: 'Toggle Browser UI Developer Tools', accelerator: 'CmdOrCtrl+Alt+Shift+I', click: () => focusedWindow()?.chrome.webContents.toggleDevTools() },
           { role: 'togglefullscreen' },
           { type: 'separator' },
-          { label: 'Zoom In', accelerator: 'CmdOrCtrl+Plus', click: zoom(0.5) },
-          { label: 'Zoom In', accelerator: 'CmdOrCtrl+=', visible: false, click: zoom(0.5) },
-          { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: zoom(-0.5) },
-          { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: zoom(null) },
+          { label: 'Zoom In', accelerator: 'CmdOrCtrl+Plus', click: zoom('in') },
+          { label: 'Zoom In', accelerator: 'CmdOrCtrl+=', visible: false, click: zoom('in') },
+          { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: zoom('out') },
+          { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: zoom('reset') },
           { type: 'separator' },
           { label: 'Reset Site Permissions', click: () => {
             resetPermissions();
