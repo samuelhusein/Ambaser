@@ -132,6 +132,14 @@ export type TabDrop =
   | { kind: 'group'; groupId: number }
   | { kind: 'end' };
 
+// From main to the window whose tab strip a dragged tab is over (x, y in that window), has left, or was let go on.
+export interface TabDragEvent {
+  phase: 'over' | 'out' | 'end';
+  id: number;
+  x?: number;
+  y?: number;
+}
+
 export interface NetworkSettings {
   proxyMode: 'system' | 'direct' | 'manual';
   proxyServer: string;
@@ -212,7 +220,8 @@ export interface BrowserApi {
   // A thumbnail of the tab as a data: URL, or null if there is none yet.
   previewTab(id: number): Promise<string | null>;
   dropTab(id: number, drop: TabDrop): void;
-  detachTab(id: number): void; // dragged out of the tab strip: into a new window, or the window it was dropped on
+  dragTab(id: number, phase: 'start' | 'move' | 'end', x: number, y: number): void; // the pointer on screen
+  onTabDrag(callback: (event: TabDragEvent) => void): void;
   isMac: boolean;
   isWindows: boolean; // the tab strip leaves room for the system window buttons
   windowAction(action: WindowAction): void;

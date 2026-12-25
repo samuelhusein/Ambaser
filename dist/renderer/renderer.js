@@ -212,45 +212,160 @@ function favicon(key, src, className) {
     }
     return image;
 }
-const DRAG_TYPE = 'application/x-tab';
-let draggedId = null;
-let draggedPinned = false;
-function clearDropMarks() {
-    for (const node of document.querySelectorAll('.drop-before, .drop-after, .drop-into')) {
-        node.classList.remove('drop-before', 'drop-after', 'drop-into');
+let stripDrag = null;
+let stripState = null; // what the strip shows
+let heldStrip = null; // not drawn yet: the strip is not redrawn under a drag
+let press = null;
+function beginStripDrag(id) {
+    const children = [...el.tabs.children];
+    const index = children.findIndex((n) => n.dataset.tab === String(id));
+    if (index === -1)
+        return null;
+    const row = children[index];
+    const box = row.getBoundingClientRect();
+    const pinned = row.classList.contains('pinned');
+    const others = children.map((node, i) => ({ node, box: node.getBoundingClientRect(), index: i })).filter((o) => o.index !== index);
+    const reach = [box, ...others.filter((o) => o.node.classList.contains('pinned') === pinned).map((o) => o.box)];
+    hidePreview();
+    el.tabs.classList.add('dragging');
+    row.classList.add('dragging');
+    return {
+        id,
+        row,
+        box,
+        grab: Math.min(Math.max(press?.id === id ? press.grab : box.width / 2, 0), box.width),
+        index,
+        others,
+        min: Math.min(...reach.map((b) => b.left)),
+        max: Math.max(...reach.map((b) => b.right)),
+        step: box.width + (parseFloat(getComputedStyle(el.tabs).columnGap) || 0),
+        at: index,
+        drop: null,
+        settling: false,
+    };
+}
+function moveStripDrag(drag, x) {
+    const { box } = drag;
+    const left = Math.min(Math.max(x - drag.grab, drag.min), drag.max - box.width);
+    drag.row.style.transform = `translateX(${left - box.left}px)`;
+    const center = left + box.width / 2;
+    // As in Chrome, the others slide over as soon as its middle passes theirs. Next to grouped tabs it joins their group.
+    let at = drag.index; // where it goes among the others
+    for (const other of drag.others) {
+        const mid = other.box.left + other.box.width / 2;
+        const before = other.index < drag.index;
+        const passed = before ? center <= mid : center >= mid; // held against either end, it is level with the last one
+        other.node.style.transform = passed ? `translateX(${before ? drag.step : -drag.step}px)` : '';
+        if (passed)
+            at += before ? -1 : 1;
     }
+    drag.at = at;
+    drag.drop = placeDrop(drag, at, stripState?.tabs ?? []);
 }
-// Makes an element accept dragged tabs. locate() turns the pointer position into a drop, or null to refuse.
-function dropTarget(node, locate) {
-    node.addEventListener('dragover', (event) => {
-        const drop = event.dataTransfer?.types.includes(DRAG_TYPE) ? locate(event) : null;
-        clearDropMarks();
-        if (!drop)
+// Before the tab it ends up in front of, which puts it in that tab's group; else after the one before it.
+function placeDrop(drag, at, tabs) {
+    if (at === drag.index)
+        return null;
+    const next = drag.others[at]?.node;
+    const prev = drag.others[at - 1]?.node;
+    if (next?.dataset.tab)
+        return { kind: 'before', tabId: Number(next.dataset.tab) };
+    if (prev?.dataset.tab)
+        return { kind: 'after', tabId: Number(prev.dataset.tab) };
+    const first = tabs.find((t) => String(t.groupId) === next?.dataset.group); // a group's name stands for its first tab
+    return first ? { kind: 'before', tabId: first.id } : null;
+}
+function endStripDrag(dropped) {
+    const drag = stripDrag;
+    if (!drag || drag.settling)
+        return;
+    if (!dropped)
+        return finishStripDrag(false);
+    // As in Chrome, it slides into its place before the strip takes the new order.
+    drag.settling = true;
+    const { box, others, index, at } = drag;
+    const left = at > index ? others[at - 1].box.right - box.width : at < index ? others[at].box.left : box.left;
+    drag.row.style.transition = 'transform 0.15s ease';
+    drag.row.style.transform = `translateX(${left - box.left}px)`;
+    setTimeout(() => {
+        if (stripDrag !== drag)
             return;
-        event.preventDefault();
-        node.classList.add(drop.kind === 'before' ? 'drop-before' : drop.kind === 'after' ? 'drop-after' : 'drop-into');
-    });
-    node.addEventListener('dragleave', clearDropMarks);
-    node.addEventListener('drop', (event) => {
-        const id = Number(event.dataTransfer?.getData(DRAG_TYPE));
-        const drop = locate(event);
-        clearDropMarks();
-        if (!id || !drop)
+        if (drag.drop)
+            api.dropTab(drag.id, drag.drop);
+        finishStripDrag(!!drag.drop);
+    }, 150);
+}
+function finishStripDrag(dropped) {
+    stripDrag = null;
+    el.tabs.classList.remove('dragging');
+    if (dropped) {
+        // The strip stays as it is until main sends the new order, or for a moment when nothing changes.
+        if (!heldStrip && stripState)
+            heldStrip = { state: stripState, switched: false };
+        setTimeout(() => {
+            if (!stripDrag && heldStrip)
+                drawStrip(heldStrip.state, heldStrip.switched);
+        }, 300);
+        return;
+    }
+    for (const node of el.tabs.children) {
+        node.style.transform = '';
+        node.style.transition = '';
+        node.classList.remove('dragging');
+    }
+    if (heldStrip)
+        drawStrip(heldStrip.state, heldStrip.switched);
+}
+function drawStrip(state, switched) {
+    heldStrip = null;
+    stripState = state;
+    el.tabs.replaceChildren(...tabStrip(state));
+    markTabEdges();
+    if (switched)
+        revealActiveTab();
+}
+api.onTabDrag((event) => {
+    if (event.phase === 'over') {
+        if (stripDrag?.id !== event.id) {
+            endStripDrag(false);
+            stripDrag = beginStripDrag(event.id); // null until the strip shows a tab that just came in
+        }
+        if (stripDrag)
+            moveStripDrag(stripDrag, event.x ?? 0);
+    }
+    else
+        endStripDrag(event.phase === 'end');
+});
+// Past a few pixels a press on a tab is a drag. The strip then holds the pointer, also outside the window.
+window.addEventListener('pointermove', (event) => {
+    if (!press || event.pointerId !== press.pointer)
+        return;
+    if (!press.dragging) {
+        if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < 6)
             return;
-        event.preventDefault();
-        api.dropTab(id, drop);
-    });
-}
-// Edges reorder. The middle of a loose tab, dragged onto from another tab, groups the two.
-function overTab(tab, node, event) {
-    if (tab.id === draggedId || tab.pinned !== draggedPinned)
-        return null; // pinned and loose tabs do not mix
-    const box = node.getBoundingClientRect();
-    const x = (event.clientX - box.left) / box.width;
-    if (!tab.pinned && tab.groupId === null && x > 0.3 && x < 0.7)
-        return { kind: 'merge', tabId: tab.id };
-    return { kind: x < 0.5 ? 'before' : 'after', tabId: tab.id };
-}
+        press.dragging = true;
+        try {
+            el.tabs.setPointerCapture(event.pointerId);
+        }
+        catch {
+            // the pointer is already gone; its release ends the drag
+        }
+        api.dragTab(press.id, 'start', event.screenX, event.screenY);
+    }
+    else
+        api.dragTab(press.id, 'move', event.screenX, event.screenY);
+});
+const releaseTab = (event) => {
+    if (!press || event.pointerId !== press.pointer)
+        return;
+    const { id, dragging } = press;
+    press = null;
+    if (dragging)
+        api.dragTab(id, 'end', event.screenX, event.screenY);
+};
+window.addEventListener('pointerup', releaseTab);
+window.addEventListener('pointercancel', releaseTab);
+el.tabs.addEventListener('lostpointercapture', releaseTab);
 function badge(count) {
     return span('unread', count > 99 ? '99+' : String(count));
 }
@@ -269,20 +384,11 @@ function tabElement(tab, active) {
         hidePreview();
     });
     row.addEventListener('contextmenu', () => api.tabMenu(tab.id));
-    row.draggable = true;
-    row.addEventListener('dragstart', (event) => {
-        draggedId = tab.id;
-        draggedPinned = tab.pinned;
-        event.dataTransfer?.setData(DRAG_TYPE, String(tab.id));
+    row.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || event.target.closest('button'))
+            return; // not its close button
+        press = { id: tab.id, x: event.clientX, y: event.clientY, pointer: event.pointerId, grab: event.clientX - row.getBoundingClientRect().left, dragging: false };
     });
-    row.addEventListener('dragend', (event) => {
-        clearDropMarks();
-        draggedId = null;
-        // No tab strip took it: main gives it a window of its own where it was let go, or the window under it.
-        if (event.dataTransfer?.dropEffect === 'none')
-            api.detachTab(tab.id);
-    });
-    dropTarget(row, (event) => overTab(tab, row, event));
     row.addEventListener('click', () => {
         if (tab.id === settingsTab)
             return void openSettings(); // its panel may have been closed by something else
@@ -334,7 +440,7 @@ function groupChip(group) {
         chip.append(span('', group.name));
     chip.addEventListener('click', () => api.updateGroup(group.id, { collapsed: !group.collapsed }));
     chip.addEventListener('contextmenu', () => openEditor(group.id));
-    dropTarget(chip, () => (draggedPinned ? null : { kind: 'group', groupId: group.id }));
+    chip.dataset.group = String(group.id);
     chips.set(group.id, chip);
     return chip;
 }
@@ -629,10 +735,10 @@ function render(state) {
         else if (!el.settings.hidden)
             closePanel();
     }
-    el.tabs.replaceChildren(...tabStrip(state));
-    markTabEdges();
-    if (switched)
-        revealActiveTab();
+    if (stripDrag)
+        heldStrip = { state, switched: switched || !!heldStrip?.switched };
+    else
+        drawStrip(state, switched);
     if (hoverId !== null && (hoverId === state.activeId || !state.tabs.some((t) => t.id === hoverId)))
         hidePreview();
     if (editing !== null && !groups.some((g) => g.id === editing))
@@ -1120,7 +1226,6 @@ document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape')
         closeEditor();
 });
-dropTarget(el.newTab, () => ({ kind: 'end' })); // dropping on "+" takes a tab out to the end
 api.onFocusAddress(() => {
     if (panelOpen() || !el.editor.hidden)
         return;

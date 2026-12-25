@@ -15,7 +15,10 @@ const api = {
     closeTab: (id) => electron_1.ipcRenderer.send('tab:close', id),
     openSettings: () => electron_1.ipcRenderer.send('settings:open'),
     dropTab: (id, drop) => electron_1.ipcRenderer.send('tab:drop', id, drop),
-    detachTab: (id) => electron_1.ipcRenderer.send('tab:detach', id),
+    dragTab: (id, phase, x, y) => electron_1.ipcRenderer.send('tab:drag', id, phase, x, y),
+    onTabDrag: (callback) => {
+        electron_1.ipcRenderer.on('tab:drag', (_event, drag) => callback(drag));
+    },
     previewTab: (id) => electron_1.ipcRenderer.invoke('tab:preview', String(id)),
     home: () => electron_1.ipcRenderer.send('nav:home'),
     setAppearance: (appearance) => electron_1.ipcRenderer.send('appearance:set', appearance),

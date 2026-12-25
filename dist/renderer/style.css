@@ -238,6 +238,8 @@ body.mac .history-panel { background: linear-gradient(light-dark(rgba(246, 246, 
 .tab-strip button, .tab { -webkit-app-region: no-drag; }
 /* The gaps between tabs belong to the tabs, so the wheel can scroll them; space after the last tab still moves the window. */
 .tabs { -webkit-app-region: no-drag; }
+/* With the strip full of tabs, the end before the window buttons stays free to grab the window by. */
+.tab-strip::after { content: ""; flex: none; width: 56px; align-self: stretch; }
 
 /* A side with more tabs past it fades out, and the fade slides in and out as the strip scrolls. */
 @property --fade-left { syntax: "<length>"; inherits: false; initial-value: 0px; }
@@ -248,7 +250,7 @@ body.mac .history-panel { background: linear-gradient(light-dark(rgba(246, 246, 
 }
 .tabs.more-left { --fade-left: 48px; }
 .tabs.more-right { --fade-right: 48px; }
-@media (prefers-reduced-motion: reduce) { .tabs { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .tabs, .tabs.dragging > * { transition: none; } }
 
 .window-buttons { flex: none; display: flex; gap: var(--edge); padding: 0 12px 0 6px; -webkit-app-region: no-drag; }
 .window-buttons[hidden] { display: none; }
@@ -272,10 +274,9 @@ body.mac .history-panel { background: linear-gradient(light-dark(rgba(246, 246, 
 .light-minimize { --tint: rgba(254, 188, 46, 0.8); }
 .light-fullscreen { --tint: rgba(40, 200, 64, 0.8); }
 
-/* Where a dragged tab will land: a line for reordering, a ring for joining a group. */
-.tab.drop-before { box-shadow: inset 2px 0 0 var(--accent); }
-.tab.drop-after { box-shadow: inset -2px 0 0 var(--accent); }
-.tab.drop-into, .group-chip.drop-into, .icon-btn.drop-into { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* A dragged tab follows the pointer over the others, which slide out of its way. It is solid, so they do not show through. */
+.tabs.dragging > * { transition: transform 0.15s ease; }
+.tabs.dragging > .dragging { position: relative; z-index: 1; transition: none; background: linear-gradient(var(--joined), var(--joined)), var(--wash); background-attachment: fixed; }
 
 /* Hover card. It ignores the pointer so it never gets in the way of the tabs or toolbar. */
 .preview { position: absolute; top: 44px; width: 256px; overflow: hidden; pointer-events: none; border: 1px solid var(--line); border-radius: 14px; background: var(--popup); box-shadow: var(--shine), 0 8px 24px rgba(0, 0, 0, 0.35); }

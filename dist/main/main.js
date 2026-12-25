@@ -583,7 +583,9 @@ function closeTab(w, id) {
     const address = (0, url_1.displayUrl)(tab.url);
     if (/^https?:/.test(address) && w.closed.push(address) > 50)
         w.closed.shift(); // reopen-closed-tab keeps the newest 50
-    tab.view.webContents.close();
+    const page = tab.view.webContents; // gone already when the page closed itself
+    if (page && !page.isDestroyed())
+        page.close();
     pruneGroups(w);
     if (tabs.length === 0) {
         createTab(w, url_1.HOME_URL);
@@ -603,7 +605,7 @@ function createTab(w, url, groupId = null, settings = false) {
             warning.add(w);
             void electron_1.dialog.showMessageBox(w.win, { type: 'info', message: `Tab limit reached (${MAX_TABS})`, detail: 'Close a tab to open another.' }).then(() => warning.delete(w));
         }
-        return;
+        return undefined;
     }
     const view = new electron_1.WebContentsView({ webPreferences: { ...webPreferences, partition: w.partition, preload: PAGE_PRELOAD } });
     const tab = { id: nextId++, groupId: null, pinned: false, view, title: 'New Tab', url, favicon: null, loading: false, preview: null, sleeping: false, lastActive: Date.now(), media: false, pinch: 1, settings, moveTo: (to) => (w = to) };
@@ -724,6 +726,11 @@ function createTab(w, url, groupId = null, settings = false) {
         broadcast(w);
     });
     wc.on('did-navigate', () => (tab.media = false)); // a new page; in-page navigation keeps the player
+    wc.once('destroyed', () => {
+        // A page that closes itself (window.close(), as ad redirects do) takes its tab along.
+        if (!w.win.isDestroyed() && w.tabs.includes(tab))
+            closeTab(w, tab.id);
+    });
     wc.on('page-favicon-updated', (_event, favicons) => {
         if (tab.sleeping)
             return;
@@ -799,6 +806,7 @@ function createTab(w, url, groupId = null, settings = false) {
         load(wc, url);
     else
         broadcast(w);
+    return tab;
 }
 // Takes a tab with its page, its history and whatever is playing into another window of the same session, in
 // front. It leaves its group behind; the window it came from closes when it was its last tab.
@@ -814,7 +822,12 @@ function moveTab(from, tab, to) {
     }
     from.tabs.splice(index, 1);
     pruneGroups(from);
-    if (from.tabs.length === 0)
+    // The window a drag started in holds the pointer, so it stays until the drag ends, out of sight.
+    if (from.tabs.length === 0 && tabDrag?.source === from) {
+        from.win.setOpacity(0);
+        from.win.setIgnoreMouseEvents(true);
+    }
+    else if (from.tabs.length === 0)
         from.win.close();
     else {
         if (!from.activeTab)
@@ -831,46 +844,140 @@ function moveTab(from, tab, to) {
     activate(to, tab);
     return true;
 }
-// A tab let go outside every tab strip gets a window of its own where it was dropped, as in Chrome. Let go over
-// another window's bar, it joins that window; the last tab of a window just takes its window along.
-function detachTab(w, tab) {
-    if (tab.settings)
-        return; // the settings panel belongs to the chrome of its window
-    const point = electron_1.screen.getCursorScreenPoint();
-    const overBar = (o) => {
-        const box = o.win.getContentBounds();
-        return o.win.isVisible() && !o.win.isMinimized() && point.x >= box.x && point.x < box.x + box.width && point.y >= box.y && point.y < box.y + CHROME_HEIGHT;
-    };
-    if (overBar(w))
-        return; // dropped back on its own bar, between the drop targets
-    const other = windows.find((o) => o !== w && o.partition === w.partition && overBar(o));
-    if (other) {
-        if (moveTab(w, tab, other))
-            other.win.focus();
-        return;
-    }
-    // Where the tab strip of the new window goes: under the pointer, a little in from its left edge.
-    const x = point.x - 120;
-    const y = point.y - 20;
-    if (w.tabs.length === 1) {
-        if (w.win.isMaximized())
-            w.win.unmaximize();
-        w.win.setPosition(x, y);
-        return;
-    }
-    const { width, height } = w.win.getNormalBounds();
-    createWindow(w.incognito, [], { from: w, tab, bounds: { x, y, width, height } });
+let tabDrag = null;
+let raiseCount = 0;
+const STRIP_HEIGHT = 40;
+function shown(o) {
+    return !o.win.isDestroyed() && o.win.isVisible() && !o.win.isMinimized() && o.tabs.length > 0;
 }
-// A tab dragged over from another window, dropped on this one's tab strip.
-function adoptTab(w, id) {
-    for (const from of windows) {
-        const tab = findTab(from, id);
-        if (!tab || tab.settings || !moveTab(from, tab, w))
-            continue;
-        w.win.focus();
-        return tab;
+// On the window, or only on its tab strip.
+function inside(o, point, strip = false) {
+    const box = o.win.getContentBounds();
+    const height = strip ? STRIP_HEIGHT : box.height;
+    return shown(o) && point.x >= box.x && point.x < box.x + box.width && point.y >= box.y && point.y < box.y + height;
+}
+// A window coming out with a dragged tab shows at once, under the pointer.
+function showTorn(win, keyboard) {
+    if (keyboard)
+        win.show();
+    else
+        win.showInactive(); // the window the drag started in keeps the pointer
+}
+// Pulling a tab out must not wait for a new window to load its chrome, so one is made ready out of sight as the drag
+// starts. It is not one of `windows` until it gets the tab; unused, it goes when the drag ends.
+let spare = null;
+function prepareSpare(from) {
+    if (spare && !spare.w.win.isDestroyed() && spare.w.partition === from.partition)
+        return;
+    dropSpare();
+    const { x, y, width, height } = from.win.getNormalBounds();
+    spare = { w: createWindow(from.incognito, [], { from, bounds: { x, y, width, height }, spare: true }), ready: false };
+}
+function dropSpare() {
+    if (spare && !spare.w.win.isDestroyed())
+        spare.w.win.destroy();
+    spare = null;
+}
+function takeSpare(from, tab, x, y, size) {
+    const taken = spare;
+    spare = null;
+    if (!taken || taken.w.win.isDestroyed() || taken.w.partition !== from.partition)
+        return null;
+    windows.push(taken.w);
+    taken.w.raised = ++raiseCount;
+    place(taken.w.win, x, y, size);
+    moveTab(from, tab, taken.w);
+    if (taken.ready)
+        showTorn(taken.w.win, false); // else it shows once its chrome has loaded
+    return taken.w;
+}
+// Windows: moved onto a screen of another scale, a window takes that scale and comes out with another size; it is
+// given its size back, also a moment later for a change of scale Windows reports late.
+function place(win, x, y, size) {
+    win.setBounds({ x, y, ...size });
+    const [width, height] = win.getSize();
+    if (width !== size.width || height !== size.height)
+        win.setBounds({ x, y, ...size });
+}
+function keepSize(win, size) {
+    setTimeout(() => {
+        if (win.isDestroyed() || win.isMaximized() || win.isFullScreen())
+            return;
+        const [width, height] = win.getSize();
+        if (width !== size.width || height !== size.height)
+            win.setSize(size.width, size.height);
+    }, 200);
+}
+function moveTabDrag(drag, point) {
+    const { tab } = drag;
+    if (!windows.includes(drag.holder) || !drag.holder.tabs.includes(tab))
+        return void endTabDrag(point); // closed meanwhile
+    const from = drag.holder;
+    // Windows may overlap. The one that has the tab is in front, so it keeps the tab while the pointer is anywhere on
+    // it; off it, only the strip of the window on top under the pointer takes it, never one hidden behind another. A
+    // window following the pointer is always under it, so it does not count.
+    const own = !drag.following && inside(from, point);
+    const top = own ? from : windows.filter((o) => o !== from && inside(o, point)).sort((p, q) => q.raised - p.raised)[0];
+    if (top && top !== from && !tab.settings && top.partition === from.partition && inside(top, point, true)) {
+        if (!drag.following)
+            from.chrome.webContents.send('tab:drag', { phase: 'out', id: tab.id });
+        if (moveTab(from, tab, top)) {
+            top.win.moveTop();
+            top.raised = ++raiseCount;
+            drag.holder = top;
+            drag.following = false;
+        }
     }
-    return undefined;
+    if (drag.holder !== from || own || tab.settings) {
+        const box = drag.holder.win.getContentBounds();
+        drag.holder.chrome.webContents.send('tab:drag', { phase: 'over', id: tab.id, x: point.x - box.x, y: point.y - box.y });
+        return;
+    }
+    if (!drag.following) {
+        from.chrome.webContents.send('tab:drag', { phase: 'out', id: tab.id });
+        drag.following = true;
+        // Where the tab strip of the new window goes: under the pointer, a little in from its left edge.
+        drag.grab = { x: 120, y: 20 };
+        const { width, height } = from.win.getNormalBounds();
+        drag.size = { width, height };
+        if (from.tabs.length > 1) {
+            const held = takeSpare(from, tab, point.x - drag.grab.x, point.y - drag.grab.y, drag.size);
+            if (held) {
+                drag.holder = held;
+                return;
+            }
+            const bounds = { x: point.x - drag.grab.x, y: point.y - drag.grab.y, ...drag.size };
+            drag.holder = createWindow(from.incognito, [], { from, tab, bounds, dragged: true });
+            return;
+        }
+        if (from.win.isMaximized())
+            from.win.unmaximize();
+        else {
+            const [x, y] = from.win.getPosition();
+            drag.grab = { x: point.x - x, y: point.y - y };
+        }
+    }
+    place(drag.holder.win, point.x - drag.grab.x, point.y - drag.grab.y, drag.size);
+}
+function endTabDrag(point) {
+    const drag = tabDrag;
+    if (!drag)
+        return;
+    tabDrag = null;
+    dropSpare();
+    const { holder, source } = drag;
+    if (windows.includes(holder) && !holder.win.isDestroyed()) {
+        if (!drag.following)
+            holder.chrome.webContents.send('tab:drag', { phase: 'end', id: drag.tab.id });
+        else
+            place(holder.win, point.x - drag.grab.x, point.y - drag.grab.y, drag.size);
+        if (holder.win.isVisible())
+            holder.win.focus(); // a new window not shown yet gets the keyboard when it is
+        if (drag.following)
+            keepSize(holder.win, drag.size);
+    }
+    if (source.tabs.length === 0 && !source.win.isDestroyed())
+        source.win.close();
 }
 function openMini(w, tab, auto) {
     const player = {
@@ -960,6 +1067,7 @@ function setUpPopup(popup) {
     wc.on('will-navigate', guard);
     wc.on('will-redirect', guard);
     wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+    wc.on('will-prevent-unload', (event) => event.preventDefault()); // a popup's beforeunload must not keep it from closing
     const retitle = () => {
         if (!popup.isDestroyed())
             popup.setTitle(`${URL.canParse(wc.getURL()) ? new URL(wc.getURL()).host : ''} — ${wc.getTitle()}`);
@@ -1232,14 +1340,32 @@ function registerIpc() {
     onCommand('tab:drop', (w, id, drop) => {
         if (typeof drop !== 'object' || drop === null)
             return;
-        const tab = findTab(w, id) ?? adoptTab(w, id);
+        const tab = findTab(w, id);
         if (tab)
             dropTab(w, tab, drop);
     });
-    onCommand('tab:detach', (w, id) => {
-        const tab = findTab(w, id);
-        if (tab)
-            detachTab(w, tab);
+    onCommand('tab:drag', (w, id, phase, x, y) => {
+        if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y))
+            return;
+        if (phase === 'start') {
+            endTabDrag({ x, y });
+            const tab = findTab(w, id);
+            if (!tab)
+                return;
+            tabDrag = { tab, source: w, holder: w, following: false, grab: { x: 0, y: 0 }, size: { width: 0, height: 0 } };
+            if (w.tabs.length > 1 && !tab.settings)
+                prepareSpare(w);
+            // Taken, it is in front, joined to the toolbar under it, as in Chrome; a split view keeps its two pages.
+            if (!w.pair?.includes(tab))
+                activate(w, tab);
+        }
+        if (tabDrag?.source !== w || tabDrag.tab.id !== id)
+            return;
+        const point = { x: Math.round(x), y: Math.round(y) };
+        if (phase === 'end')
+            endTabDrag(point);
+        else
+            moveTabDrag(tabDrag, point);
     });
     onCommand('tab:menu', (w, id) => {
         const tab = findTab(w, id);
@@ -1473,7 +1599,7 @@ function createWindow(incognito = false, saved = [], torn) {
     const chrome = new electron_1.WebContentsView({ webPreferences: chromePreferences });
     // A partition without "persist:" lives in memory only.
     const partition = torn?.from.partition ?? (incognito ? `incognito-${++incognitoCount}` : WEB_PARTITION);
-    const w = { win, chrome, tabs: [], groups: [], activeTab: null, dropdownHeight: 0, incognito, partition, away: false, held: false, pageFullscreen: false, finding: false, reveal: 0, closed: [], pair: null };
+    const w = { win, chrome, tabs: [], groups: [], activeTab: null, dropdownHeight: 0, incognito, partition, away: false, held: false, pageFullscreen: false, finding: false, reveal: 0, closed: [], pair: null, raised: ++raiseCount };
     (0, app_pages_1.registerPages)(partition);
     (0, permissions_1.guardPermissions)(partition);
     (0, web_features_1.watchDownloads)(partition, () => {
@@ -1483,7 +1609,8 @@ function createWindow(incognito = false, saved = [], torn) {
     });
     (0, adblock_1.watchAdblock)(partition);
     (0, google_login_1.allowGoogleLogin)(partition);
-    windows.push(w);
+    if (!torn?.spare)
+        windows.push(w);
     if (incognito)
         void (0, network_1.applyProxy)(store_1.store.network(), [partition]);
     chrome.setBackgroundColor('#00000000'); // lets the page show around the dropdown
@@ -1504,6 +1631,7 @@ function createWindow(incognito = false, saved = [], torn) {
                 void autoMiniPlayer(w, true);
         }, 150);
     });
+    win.on('focus', () => (w.raised = ++raiseCount));
     win.on('focus', () => {
         lastFocused = w;
         if (w.away && !win.isMinimized())
@@ -1567,13 +1695,19 @@ function createWindow(incognito = false, saved = [], torn) {
             setReveal(0, true);
         });
     }
-    // Closing one of several windows forgets it; closing the last normal one keeps it for next time.
+    // Closing one of several windows forgets it, unless the others are closed soon after (see saveSession);
+    // closing the last normal one keeps it for next time.
     win.on('close', () => {
-        if (!incognito && !quitting)
-            saveSession(windows.some((o) => o !== w && !o.incognito) ? w : null);
+        if (incognito || quitting || !windows.includes(w))
+            return;
+        const others = windows.some((o) => o !== w && !o.incognito);
+        if (others)
+            closedWindows.push({ ...windowSession(w), closedAt: Date.now() });
+        saveSession(others ? w : null);
     });
     win.on('closed', () => {
-        windows.splice(windows.indexOf(w), 1);
+        if (windows.includes(w))
+            windows.splice(windows.indexOf(w), 1);
         for (const tab of w.tabs.splice(0))
             tab.view.webContents.close();
         chrome.webContents.close();
@@ -1593,7 +1727,14 @@ function createWindow(incognito = false, saved = [], torn) {
         updateDockBadge();
     });
     chrome.webContents.once('did-finish-load', () => {
-        win.show();
+        if (torn?.spare && !windows.includes(w)) {
+            if (spare?.w === w)
+                spare.ready = true;
+        }
+        else if (torn?.dragged || torn?.spare)
+            showTorn(win, tabDrag?.holder !== w);
+        else
+            win.show();
         void probeAv1(chrome.webContents);
     });
     chrome.webContents.on('did-finish-load', () => {
@@ -1608,7 +1749,9 @@ function createWindow(incognito = false, saved = [], torn) {
     chrome.webContents.on('preload-error', (_e, file, err) => console.error(`preload error ${file}: ${err.message}`));
     chrome.webContents.on('console-message', (event) => console.log(`[chrome] ${event.message}`));
     void chrome.webContents.loadFile(path.join(__dirname, '../renderer/index.html'), { query: incognito ? { incognito: '1' } : {} });
-    if (torn)
+    if (torn?.spare)
+        return w;
+    if (torn?.tab)
         moveTab(torn.from, torn.tab, w);
     else if (saved.length === 0)
         createTab(w, url_1.HOME_URL);
@@ -1618,14 +1761,24 @@ function createWindow(incognito = false, saved = [], torn) {
 }
 // Saves the tabs of every normal window (but `except`), so the next start reopens them. Incognito
 // windows are never saved. With no normal window left, what was saved before is kept.
+// A window closed in the last minute is saved too: closing all of them one after the other brings all back,
+// while one closed long before the rest stays closed.
 let quitting = false; // windows then close one by one, and each must not drop itself from the save
+const CLOSED_KEPT_MS = 60 * 1000;
+let closedWindows = []; // oldest first
+// A tab showing an error page is saved as the page that failed, so being offline does not lose it.
+const windowSession = (w) => ({
+    tabs: w.tabs.map((t) => ({ url: (0, url_1.displayUrl)(t.url), title: t.title, favicon: t.favicon, groupId: t.groupId, pinned: t.pinned, active: t === w.activeTab })).filter((t) => isRestorable(t.url)),
+    groups: w.groups.map((g) => ({ ...g })),
+});
 function saveSession(except = null) {
     const normal = windows.filter((w) => !w.incognito && w !== except);
     if (normal.length === 0)
         return;
-    // A tab showing an error page is saved as the page that failed, so being offline does not lose it.
-    const tabs = normal.flatMap((w, window) => w.tabs.map((t) => ({ url: (0, url_1.displayUrl)(t.url), title: t.title, favicon: t.favicon, groupId: t.groupId, pinned: t.pinned, active: t === w.activeTab, window })));
-    store_1.store.setLastSession(tabs.filter((t) => isRestorable(t.url)), normal.flatMap((w) => w.groups));
+    closedWindows = closedWindows.filter((c) => Date.now() - c.closedAt < CLOSED_KEPT_MS);
+    // The closed ones first, so the window still open comes back on top.
+    const saved = [...closedWindows, ...normal.map(windowSession)].filter((s) => s.tabs.length > 0);
+    store_1.store.setLastSession(saved.flatMap((s, window) => s.tabs.map((t) => ({ ...t, window }))), saved.flatMap((s) => s.groups));
 }
 electron_1.app.on('will-quit', () => electron_1.globalShortcut.unregisterAll());
 electron_1.app.on('before-quit', () => {
@@ -1634,6 +1787,7 @@ electron_1.app.on('before-quit', () => {
 });
 // The first window of a run (or after all were closed) reopens the windows and tabs that were open last time.
 function reopenWindow() {
+    closedWindows = []; // they are among the windows reopened here
     const byWindow = new Map();
     for (const tab of store_1.store.lastSession().filter((t) => isRestorable(t.url))) {
         const key = typeof tab.window === 'number' ? tab.window : 0;
