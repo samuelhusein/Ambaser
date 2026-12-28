@@ -238,8 +238,13 @@ body.mac .history-panel { background: linear-gradient(light-dark(rgba(246, 246, 
 .tab-strip button, .tab { -webkit-app-region: no-drag; }
 /* The gaps between tabs belong to the tabs, so the wheel can scroll them; space after the last tab still moves the window. */
 .tabs { -webkit-app-region: no-drag; }
-/* With the strip full of tabs, the end before the window buttons stays free to grab the window by. */
-.tab-strip::after { content: ""; flex: none; width: 56px; align-self: stretch; }
+/* With the strip full of tabs, some of it stays free to grab the window by. Windows: at the end, before the window
+   buttons. macOS has its buttons on the left, so the space beside them moves the window (see .window-buttons) and
+   there is a smaller one after the + button; the badges stay at the window's edge. Linux has a title bar for it. */
+body.windows .tab-strip::after, body.mac .tab-strip::after { content: ""; flex: none; align-self: stretch; }
+body.windows .tab-strip::after { width: 56px; }
+body.mac .tab-strip::after { order: 1; width: 32px; }
+body.mac .tab-strip :is(.badge, .profile-badge) { order: 2; }
 
 /* A side with more tabs past it fades out, and the fade slides in and out as the strip scrolls. */
 @property --fade-left { syntax: "<length>"; inherits: false; initial-value: 0px; }
@@ -293,8 +298,8 @@ body.mac .history-panel { background: linear-gradient(light-dark(rgba(246, 246, 
 /* Everything in the tab strip is centred on y=22. The active tab reaches 4px lower to meet the toolbar. */
 .tab-strip { padding-top: 4px; }
 .tab.active { padding-bottom: 4px; }
-/* The first light sits over the back button's centre; the first tab starts where the address bar does. */
-.window-buttons { width: 106px; padding: 0 0 0 9px; }
+/* The first light sits over the back button's centre. */
+.window-buttons { padding: 0 0 0 9px; }
 
 /* Curved feet that flow the active tab into the toolbar: a square with a quarter circle cut out of it. */
 .tab.active { position: relative; }
@@ -310,7 +315,8 @@ body.mac .history-panel { background: linear-gradient(light-dark(rgba(246, 246, 
 /* Four buttons left of the address bar and two on its right. */
 .dropdown { left: calc(var(--edge) + 4 * var(--control) + 5 * var(--gap)); right: calc(var(--edge) + 2 * var(--control) + 3 * var(--gap)); }
 /* The first tab starts above the home button. */
-.window-buttons { width: 102px; }
+/* Only as wide as the lights: the rest is a margin, which moves the window. */
+.window-buttons { width: 75px; margin-right: 27px; }
 #pin.pinned { color: var(--accent); }
 #pin.pinned svg { fill: currentColor; }
 .badge { flex: none; margin-left: auto; padding: 2px 10px; border: 1px solid var(--line); border-radius: 12px; background: oklch(41% 0.1 300); color: oklch(95% 0.02 300); font-size: 11px; }
